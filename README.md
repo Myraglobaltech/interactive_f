@@ -39,4 +39,5 @@ uploaded; the service installs dependencies from `requirements.txt`.
 
 The root `index.html` redirects to `Frontend/`, allowing GitHub Pages to show
 the game UI. The static preview supports mouse and touch input, but LiDAR,
-calibration saving, and server-backed scores require a running backend.
+calibration saving, and server-backed scores require a running backend. On
+small screens, the game menu becomes a responsive, page-scrollable layout.
