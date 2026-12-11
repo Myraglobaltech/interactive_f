@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interactive Floor 9-Game Suite</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Top HUD Bar -->
+  <div id="hud-controls">
+    <div class="controls-left">
+      <button id="menu-btn" class="hidden">⬅ All Games</button>
+      <div class="status-badge" id="lidar-status">LiDAR: Connecting...</div>
+    </div>
+    <div class="controls-right">
+      <button id="sound-btn">🔊 Sound: ON</button>
+      <label for="ratio-select">Ratio:</label>
+      <select id="ratio-select">
+        <option value="16:10" selected>16:10</option>
+        <option value="4:3">4:3</option>
+      </select>
+      <button id="calibrate-btn" class="btn-warn">Calibrate Floor</button>
+      <button id="fullscreen-btn">Fullscreen</button>
+    </div>
+  </div>
+
+  <!-- Floor Stage -->
+  <div id="stage-wrapper">
+    <div id="floor-container" class="ratio-16-10">
+      <canvas id="gameCanvas"></canvas>
+
+      <!-- Active Gameplay HUD (Single & Multi) -->
+      <div id="game-hud" class="hidden">
+        <div class="hud-box p1-box">
+          <span id="hud-p1-name">Player 1</span>: <strong id="hud-p1-score">0</strong>
+        </div>
+        <div class="hud-box center-box">
+          <span id="hud-game-title">Game</span> • 
+          <span class="level-tag">LVL <strong id="hud-level">1</strong></span> • 
+          <span class="timer-tag">⏱ <strong id="hud-timer">60</strong>s</span>
+        </div>
+        <div class="hud-box p2-box hidden" id="hud-p2-container">
+          <span id="hud-p2-name">Player 2</span>: <strong id="hud-p2-score">0</strong>
+        </div>
+      </div>
+
+      <!-- Level Up Floating Banner -->
+      <div id="levelup-banner" class="hidden">🚀 LEVEL UP!</div>
+
+      <!-- 9-Game Launcher Menu -->
+      <div id="launcher-overlay">
+        <h1>Select Interactive Floor Game</h1>
+        <p class="subtitle">Step on a game card or click/tap to start</p>
+        <div class="games-grid" id="games-grid"></div>
+      </div>
+
+      <!-- Pre-Game Player Name & Mode Setup Modal -->
+      <div id="setup-overlay" class="hidden">
+        <div class="modal-card">
+          <h2 id="setup-game-title">Game Setup</h2>
+          
+          <!-- Single vs Multi Selector -->
+          <div class="mode-toggle">
+            <button id="mode-single-btn" class="mode-btn active">👤 Single Player</button>
+            <button id="mode-multi-btn" class="mode-btn">👥 Multiplayer (2P)</button>
+          </div>
+
+          <!-- Player Name Inputs -->
+          <div class="input-group">
+            <label for="p1-name-input">Player 1 Name (Left Zone):</label>
+            <input type="text" id="p1-name-input" placeholder="Enter Player 1 Name" value="Player 1" maxlength="16" />
+          </div>
+
+          <div class="input-group hidden" id="p2-input-group">
+            <label for="p2-name-input">Player 2 Name (Right Zone):</label>
+            <input type="text" id="p2-name-input" placeholder="Enter Player 2 Name" value="Player 2" maxlength="16" />
+          </div>
+
+          <div class="modal-actions">
+            <button id="start-game-btn" class="btn-primary">▶ Start Game</button>
+            <button id="cancel-setup-btn">Back</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Game Over Summary & Leaderboard Modal -->
+      <div id="gameover-overlay" class="hidden">
+        <div class="modal-card gameover-card">
+          <h2>🏁 GAME OVER!</h2>
+          <p id="winner-announcement" class="winner-text"></p>
+          <div id="final-scores-summary" class="summary-box"></div>
+
+          <div class="leaderboard-section">
+            <h3>🏆 Top Floor Scores</h3>
+            <ul id="leaderboard-list"></ul>
+          </div>
+
+          <div class="modal-actions">
+            <button id="play-again-btn" class="btn-primary">↻ Play Again</button>
+            <button id="gameover-menu-btn">All Games</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4-Corner Calibration Overlay -->
+      <div id="calibration-overlay" class="hidden">
+        <div class="corner-marker" id="corner-0">1: Top-Left</div>
+        <div class="corner-marker" id="corner-1">2: Top-Right</div>
+        <div class="corner-marker" id="corner-2">3: Bottom-Right</div>
+        <div class="corner-marker" id="corner-3">4: Bottom-Left</div>
+
+        <div class="calib-panel">
+          <h2>4-Corner Floor Calibration</h2>
+          <p id="calib-instruction">Step on <strong>Corner 1 (Top-Left)</strong> on the floor.</p>
+          <div class="raw-readout" id="raw-coords">Live Sensor: X: 0 mm, Y: 0 mm</div>
+          <div class="calib-actions">
+            <button id="capture-corner-btn" class="btn-primary">Capture Corner 1</button>
+            <button id="cancel-calib-btn">Cancel</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sound Engine (Must load BEFORE games) -->
+  <script src="sound.js"></script>
+
+  <!-- 8 Games -->
+  <script src="games/neon_orbs.js"></script>
+  <script src="games/whack_a_mole.js"></script>
+  <script src="games/water_ripples.js"></script>
+  <script src="games/color_tiles.js"></script>
+  <script src="games/ballon_pop.js"></script>
+  <script src="games/laser_dodge.js"></script>
+  <script src="games/football_kick.js"></script>
+  <script src="games/star_collection.js"></script>
+  <script src="games/tomato_cutter.js"></script>
+
+  <!-- Main Engine -->
+  <script src="main.js"></script>
+</body>
+</html>
