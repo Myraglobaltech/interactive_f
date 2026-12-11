@@ -148,6 +148,8 @@ canvas {
   justify-content: center;
   align-items: center;
   padding: 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   z-index: 10;
 }
 
@@ -184,6 +186,36 @@ canvas {
 .game-card .title { font-size: 18px; font-weight: 700; margin-bottom: 6px; }
 .game-card .desc { font-size: 13px; color: #94a3b8; }
 .foot-progress { position: absolute; bottom: 0; left: 0; height: 5px; background: #34d399; width: 0%; }
+
+@media (max-height: 700px), (max-width: 600px) {
+  #launcher-overlay {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 600px) {
+  #launcher-overlay {
+    padding: 16px;
+  }
+
+  #launcher-overlay h1 {
+    font-size: 24px;
+    text-align: center;
+  }
+
+  .games-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .game-card {
+    padding: 16px 10px;
+  }
+
+  .game-card .icon { font-size: 32px; }
+  .game-card .title { font-size: 16px; }
+  .game-card .desc { font-size: 12px; }
+}
 
 /* Modals (Setup & Game Over) */
 #setup-overlay, #gameover-overlay {
