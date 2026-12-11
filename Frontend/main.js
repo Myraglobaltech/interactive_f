@@ -442,12 +442,19 @@ floorContainer.addEventListener("mousedown", (e) => {
   updatePointerFromEvent(e);
 });
 floorContainer.addEventListener("mouseleave", () => (pointerPoints = []));
+function isLauncherTouch(event) {
+  return !launcherOverlay.classList.contains("hidden") &&
+    launcherOverlay.contains(event.target);
+}
+
 floorContainer.addEventListener("touchstart", (e) => {
-  e.preventDefault();
   window.SFX.init();
+  if (isLauncherTouch(e)) return;
+  e.preventDefault();
   updatePointerFromEvent(e);
 }, { passive: false });
 floorContainer.addEventListener("touchmove", (e) => {
+  if (isLauncherTouch(e)) return;
   e.preventDefault();
   updatePointerFromEvent(e);
 }, { passive: false });
