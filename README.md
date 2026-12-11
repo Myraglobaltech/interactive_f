@@ -32,6 +32,10 @@ For a cloud demo without a physical sensor, set the service environment variable
 that can access the LiDAR and set `SIMULATION_MODE=false`, `LIDAR_PORT`, and,
 if needed, `LIDAR_BAUDRATE`.
 
+Leaderboard scores are stored in `Backend/leaderboard.sqlite3` by default.
+Set `LEADERBOARD_DB_PATH` to a persistent disk path on the deployment service
+if scores should survive redeployments or instance replacement.
+
 The Python virtual environment (`.venv`) is local-only and should not be
 uploaded; the service installs dependencies from `requirements.txt`.
 

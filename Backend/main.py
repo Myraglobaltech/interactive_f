@@ -1,3 +1,6 @@
+import os
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -9,6 +12,9 @@ from lidar_service import LidarTracker
 
 app = FastAPI(title="Interactive Floor LiDAR Bridge")
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "Frontend"
+LEADERBOARD_DB_PATH = Path(
+    os.getenv("LEADERBOARD_DB_PATH", Path(__file__).resolve().with_name("leaderboard.sqlite3"))
+)
 
 app.add_middleware(
     CORSMiddleware,
@@ -19,7 +25,42 @@ app.add_middleware(
 
 calibrator = FloorCalibrator()
 tracker = LidarTracker(calibrator)
-leaderboard_db = []
+
+
+def initialize_leaderboard_db():
+    LEADERBOARD_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(LEADERBOARD_DB_PATH, timeout=5)) as connection:
+        with connection:
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS leaderboard (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    game_title TEXT NOT NULL,
+                    mode TEXT NOT NULL,
+                    player_name TEXT NOT NULL,
+                    score INTEGER NOT NULL,
+                    level INTEGER NOT NULL,
+                    aspect_ratio TEXT NOT NULL
+                )
+                """
+            )
+
+
+def get_top_scores():
+    with closing(sqlite3.connect(LEADERBOARD_DB_PATH, timeout=5)) as connection:
+        connection.row_factory = sqlite3.Row
+        rows = connection.execute(
+            """
+            SELECT game_title, mode, player_name, score, level, aspect_ratio
+            FROM leaderboard
+            ORDER BY score DESC, id ASC
+            LIMIT 10
+            """
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+initialize_leaderboard_db()
 
 
 class CalibrationPayload(BaseModel):
@@ -48,15 +89,30 @@ async def save_calibration(payload: CalibrationPayload):
 
 @app.get("/api/leaderboard")
 async def get_leaderboard():
-    top_scores = sorted(leaderboard_db, key=lambda x: x["score"], reverse=True)[:10]
-    return {"leaderboard": top_scores}
+    return {"leaderboard": get_top_scores()}
 
 
 @app.post("/api/score")
 async def save_score(payload: ScorePayload):
-    leaderboard_db.append(payload.model_dump())
-    top_scores = sorted(leaderboard_db, key=lambda x: x["score"], reverse=True)[:10]
-    return {"status": "saved", "leaderboard": top_scores}
+    score = payload.model_dump()
+    with closing(sqlite3.connect(LEADERBOARD_DB_PATH, timeout=5)) as connection:
+        with connection:
+            connection.execute(
+                """
+                INSERT INTO leaderboard (
+                    game_title, mode, player_name, score, level, aspect_ratio
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    score["game_title"],
+                    score["mode"],
+                    score["player_name"],
+                    score["score"],
+                    score["level"],
+                    score["aspect_ratio"],
+                ),
+            )
+    return {"status": "saved", "leaderboard": get_top_scores()}
 
 
 @app.websocket("/ws/lidar")
