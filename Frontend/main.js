@@ -261,7 +261,7 @@ async function endGame(customResult = null) {
   const bestScore = Math.max(p1Score, p2Score);
 
   try {
-    const res = await fetch("http://localhost:8000/api/score", {
+    const res = await fetch("/api/score", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -332,7 +332,8 @@ fullscreenBtn.addEventListener("click", () => {
 
 // 6. LiDAR WebSocket Connection
 function connectLidarBridge() {
-  const ws = new WebSocket("ws://localhost:8000/ws/lidar");
+  const wsProtocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  const ws = new WebSocket(`${wsProtocol}//${window.location.host}/ws/lidar`);
   ws.onopen = () => {
     lidarConnected = true;
     lidarStatus.textContent = "LiDAR: Connected";
@@ -359,7 +360,11 @@ function connectLidarBridge() {
   };
   ws.onerror = () => ws.close();
 }
-connectLidarBridge();
+if (window.location.hostname.endsWith(".github.io")) {
+  lidarStatus.textContent = "LiDAR: Offline (Mouse/Touch Mode)";
+} else {
+  connectLidarBridge();
+}
 
 // 7. 4-Corner Calibration
 function updateCalibrationUI() {
@@ -396,14 +401,15 @@ captureCornerBtn.addEventListener("click", async () => {
     updateCalibrationUI();
   } else {
     try {
-      const res = await fetch("http://localhost:8000/api/calibration", {
+      const res = await fetch("/api/calibration", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ corners: capturedCorners })
       });
-      if (res.ok) alert("Floor Calibration Saved Successfully!");
+      if (!res.ok) throw new Error("Calibration request failed");
+      alert("Floor Calibration Saved Successfully!");
     } catch {
-      alert("Local FastAPI bridge offline.");
+      alert("Floor calibration requires a running backend.");
     }
     isCalibrating = false;
     calibOverlay.classList.add("hidden");

@@ -1,11 +1,14 @@
+from pathlib import Path
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from typing import List
 from calibration import FloorCalibrator
 from lidar_service import LidarTracker
 
 app = FastAPI(title="Interactive Floor LiDAR Bridge")
+FRONTEND_DIR = Path(__file__).resolve().parent.parent / "Frontend"
 
 app.add_middleware(
     CORSMiddleware,
@@ -68,3 +71,6 @@ async def lidar_websocket(websocket: WebSocket):
             })
     except WebSocketDisconnect:
         print("Frontend disconnected.")
+
+
+app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
