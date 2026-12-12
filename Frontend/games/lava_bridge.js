@@ -1,5 +1,7 @@
-const LAVA_BRIDGE_ROWS = 7;
-const LAVA_BRIDGE_LANES = 4;
+const LAVA_BRIDGE_LEVEL_ONE_ROWS = 5;
+const LAVA_BRIDGE_LEVEL_ONE_LANES = 3;
+const LAVA_BRIDGE_DEFAULT_ROWS = 7;
+const LAVA_BRIDGE_DEFAULT_LANES = 4;
 const LAVA_BRIDGE_DWELL = 0.35;
 window.FLOOR_GAMES = window.FLOOR_GAMES || {};
 window.FLOOR_GAMES.lava_bridge = {
@@ -10,6 +12,8 @@ window.FLOOR_GAMES.lava_bridge = {
   state: "intro",
   stateTime: 0,
   currentLevel: 1,
+  rows: LAVA_BRIDGE_LEVEL_ONE_ROWS,
+  lanes: LAVA_BRIDGE_LEVEL_ONE_LANES,
   path: [],
   cleared: [],
   nextStep: 0,
@@ -23,7 +27,12 @@ window.FLOOR_GAMES.lava_bridge = {
   particles: [],
   embers: [],
   pops: [],
+  cursorRipples: [],
+  lastRipplePosition: null,
+  rippleTimer: 0,
+  shake: 0,
   wrongCell: null,
+  decoyCell: null,
   timedOut: false,
   endNotified: false,
   lastUpdate: 0,
@@ -54,6 +63,10 @@ window.FLOOR_GAMES.lava_bridge = {
     this.currentPlayer = 0;
     this.particles = [];
     this.pops = [];
+    this.cursorRipples = [];
+    this.lastRipplePosition = null;
+    this.rippleTimer = 0;
+    this.shake = 0;
     this.embers = Array.from({ length: 44 }, () => ({
       x: Math.random(),
       y: Math.random(),
@@ -62,6 +75,7 @@ window.FLOOR_GAMES.lava_bridge = {
       phase: Math.random() * Math.PI * 2
     }));
     this.wrongCell = null;
+    this.decoyCell = null;
     this.timedOut = false;
     this.endNotified = false;
     this.lastUpdate = 0;
@@ -90,6 +104,12 @@ window.FLOOR_GAMES.lava_bridge = {
     }
 
     this.currentPlayer = this.order.shift();
+    this.rows = this.currentLevel === 1
+      ? LAVA_BRIDGE_LEVEL_ONE_ROWS
+      : LAVA_BRIDGE_DEFAULT_ROWS;
+    this.lanes = this.currentLevel === 1
+      ? LAVA_BRIDGE_LEVEL_ONE_LANES
+      : LAVA_BRIDGE_DEFAULT_LANES;
     this.createPath();
     this.cleared = [];
     this.nextStep = 0;
@@ -97,38 +117,61 @@ window.FLOOR_GAMES.lava_bridge = {
     this.dwellCell = null;
     this.position = null;
     this.lastPosition = null;
+    this.lastRipplePosition = null;
     this.wrongCell = null;
+    this.decoyCell = null;
+    if (this.currentLevel >= 4) {
+      const candidates = [];
+      for (let step = 1; step < this.rows - 1; step += 1) {
+        for (let lane = 0; lane < this.lanes; lane += 1) {
+          if (!this.path.some((entry) => entry.step === step && entry.lane === lane)) {
+            candidates.push({ step, lane });
+          }
+        }
+      }
+      if (candidates.length) {
+        this.decoyCell = candidates[Math.floor(Math.random() * candidates.length)];
+      }
+    }
     this.timedOut = false;
     this.previewDuration = Math.max(1.7, 3.2 - (this.currentLevel - 1) * 0.18);
     this.crossDuration = Math.max(8, 16 - (this.currentLevel - 1) * 0.7);
+    this.goalDuration = Math.max(2, 4 - (this.currentLevel - 1) * 0.1);
     this.setState("intro");
   },
 
   createPath() {
     this.path = [];
-    let lane = Math.floor(Math.random() * LAVA_BRIDGE_LANES);
-    this.path.push(lane);
-    while (this.path.length < LAVA_BRIDGE_ROWS) {
-      const options = [lane - 1, lane, lane + 1]
-        .filter((candidate) => candidate >= 0 && candidate < LAVA_BRIDGE_LANES);
-      const weights = options.map((candidate) => candidate === lane ? 1 : 2);
-      let choice = Math.random() * weights.reduce((sum, weight) => sum + weight, 0);
-      let selected = 0;
-      while ((choice -= weights[selected]) > 0) selected += 1;
-      lane = options[selected];
-      this.path.push(lane);
+    let lane = Math.floor(Math.random() * this.lanes);
+    this.path.push({ step: 0, lane });
+    const diagonalUnlocked = this.currentLevel >= 3;
+
+    for (let step = 1; step < this.rows; step += 1) {
+      const options = [lane];
+      if (diagonalUnlocked) {
+        const adjacent = [lane - 1, lane + 1]
+          .filter((candidate) => candidate >= 0 && candidate < this.lanes);
+        options.push(...adjacent);
+      }
+      lane = options[Math.floor(Math.random() * options.length)];
+      this.path.push({ step, lane });
     }
   },
 
   getLayout(w, h) {
-    const cell = Math.min(w * 0.88 / (LAVA_BRIDGE_ROWS + 0.65), h * 0.65 / LAVA_BRIDGE_LANES);
-    const boardWidth = cell * (LAVA_BRIDGE_ROWS + 0.65);
-    const boardHeight = cell * LAVA_BRIDGE_LANES;
+    const barWidth = 0.65;
+    const cell = Math.min(
+      w * 0.88 / (this.rows + barWidth * 2),
+      h * 0.65 / this.lanes
+    );
+    const boardWidth = cell * (this.rows + barWidth * 2);
+    const boardHeight = cell * this.lanes;
     return {
       scale: Math.max(0.35, Math.min(w / 1280, h / 800)),
       cell,
       cellHeight: cell,
-      startWidth: cell * 0.65,
+      startWidth: cell * barWidth,
+      finishWidth: cell * barWidth,
       left: (w - boardWidth) / 2,
       top: h * 0.205,
       boardWidth,
@@ -161,8 +204,12 @@ window.FLOOR_GAMES.lava_bridge = {
     }
     const lane = Math.floor(localY / layout.cellHeight);
     if (localX < layout.startWidth) return { step: -1, lane, x, y };
+    const tileAreaWidth = this.rows * layout.cell;
+    if (localX >= layout.startWidth + tileAreaWidth) {
+      return { step: this.rows, lane, x, y, goal: true };
+    }
     const step = Math.floor((localX - layout.startWidth) / layout.cell);
-    if (step < 0 || step >= LAVA_BRIDGE_ROWS) return null;
+    if (step < 0 || step >= this.rows) return null;
     return { step, lane, x, y };
   },
 
@@ -286,6 +333,8 @@ window.FLOOR_GAMES.lava_bridge = {
     const layout = this.getLayout(w, h);
     this.updateParticles(dt, layout.scale);
     this.updateEmbers(dt);
+    this.shake = Math.max(0, this.shake - dt * 48);
+    this.rippleTimer = Math.max(0, this.rippleTimer - dt);
 
     if (this.state === "intro" && this.stateTime >= 1.4) {
       this.setState("preview");
@@ -297,9 +346,17 @@ window.FLOOR_GAMES.lava_bridge = {
       this.setState("play");
     } else if (this.state === "play") {
       this.position = this.selectPosition(inputs, w, h, layout);
+      this.updateCursorRipple(this.position, w, h, layout);
       this.updateStep(this.position, w, h, layout, dt, addScore);
       if (this.state === "play" && this.stateTime >= this.crossDuration) {
         this.fail(true);
+      }
+    } else if (this.state === "goal") {
+      this.position = this.selectPosition(inputs, w, h, layout);
+      this.updateCursorRipple(this.position, w, h, layout);
+      this.updateStep(this.position, w, h, layout, dt, addScore);
+      if (this.state === "goal" && this.stateTime >= this.goalDuration) {
+        this.fail(true, this.path[this.path.length - 1]);
       }
     } else if (this.state === "lava" && this.stateTime >= 1.8) {
       this.finishTurn(true);
@@ -311,33 +368,72 @@ window.FLOOR_GAMES.lava_bridge = {
     }
 
     this.drawBackground(ctx, w, h, layout);
+    ctx.save();
+    if (this.shake > 0) {
+      ctx.translate(
+        (Math.random() - 0.5) * this.shake * layout.scale,
+        (Math.random() - 0.5) * this.shake * layout.scale
+      );
+    }
     this.drawBoard(ctx, w, h, layout);
     this.drawParticlesOnCanvas(ctx, layout.scale);
     this.drawAvatar(ctx, w, h, layout);
     this.drawHud(ctx, w, h, layout);
     this.drawOverlay(ctx, w, h, layout);
+    ctx.restore();
   },
 
   updateStep(position, w, h, layout, dt, addScore) {
     const cell = this.getCell(position, w, h, layout);
-    if (!cell || cell.step !== this.nextStep) {
+    const target = this.path[this.nextStep];
+    const reachingGoal = !target;
+    if (!cell) {
       this.dwell = 0;
       this.dwellCell = null;
       return;
     }
 
-    if (!this.dwellCell || this.dwellCell.lane !== cell.lane) {
-      this.dwellCell = { step: cell.step, lane: cell.lane };
+    if (
+      reachingGoal
+        ? !cell.goal
+        : cell.step !== target.step || cell.lane !== target.lane
+    ) {
+      if (cell.step >= 0 && cell.step < this.rows) {
+        const wrongKey = `wrong:${cell.step}:${cell.lane}`;
+        if (!this.dwellCell || this.dwellCell.key !== wrongKey) {
+          this.dwellCell = { key: wrongKey };
+          this.dwell = 0;
+        } else {
+          this.dwell += dt;
+        }
+        if (this.dwell >= LAVA_BRIDGE_DWELL) {
+          this.fail(false, cell);
+        }
+      } else {
+        this.dwell = 0;
+        this.dwellCell = null;
+      }
+      return;
+    }
+
+    const cellKey = reachingGoal ? "goal" : `${cell.step}:${cell.lane}`;
+    if (!this.dwellCell || this.dwellCell.key !== cellKey) {
+      this.dwellCell = { key: cellKey };
       this.dwell = 0;
     } else {
       this.dwell += dt;
     }
 
     if (this.dwell >= LAVA_BRIDGE_DWELL) {
-      if (cell.lane === this.path[cell.step]) {
-        this.commitStep(cell.step, cell.lane, addScore);
+      if (reachingGoal) {
+        const completionBonus = this.currentLevel === 1
+          ? Math.max(10, 100 - this.path.length * 10)
+          : 30;
+        this.scoreForCurrentPlayer(completionBonus, addScore);
+        if (window.SFX && typeof window.SFX.levelUp === "function") window.SFX.levelUp();
+        this.setState("win");
       } else {
-        this.fail(false, cell);
+        this.commitStep(target.step, target.lane, addScore);
       }
     }
   },
@@ -349,7 +445,7 @@ window.FLOOR_GAMES.lava_bridge = {
   },
 
   commitStep(step, lane, addScore) {
-    this.cleared[step] = lane;
+    this.cleared.push({ step, lane });
     this.nextStep += 1;
     this.dwell = 0;
     this.dwellCell = null;
@@ -358,25 +454,35 @@ window.FLOOR_GAMES.lava_bridge = {
     const tile = this.lastLayout ? this.getTile(step, lane, this.lastLayout) : null;
     if (tile) {
       this.spawnBurst(tile.x + tile.width / 2, tile.y + tile.height / 2, "#ffd65a", 16);
-      this.pops.push({ x: tile.x + tile.width / 2, y: tile.y + tile.height / 2, age: 0 });
+      this.pops.push({
+        x: tile.x + tile.width / 2,
+        y: tile.y + tile.height / 2,
+        age: 0,
+        type: "correct"
+      });
     }
     if (window.SFX && typeof window.SFX.pop === "function") window.SFX.pop();
 
-    if (this.nextStep >= LAVA_BRIDGE_ROWS) {
-      this.scoreForCurrentPlayer(30, addScore);
-      if (window.SFX && typeof window.SFX.levelUp === "function") window.SFX.levelUp();
-      this.setState("win");
-    }
+    if (this.nextStep >= this.path.length) this.setState("goal");
   },
 
   fail(timedOut, cell = null) {
     this.timedOut = timedOut;
-    this.wrongCell = cell ? { step: cell.step, lane: cell.lane } : {
-      step: Math.min(this.nextStep, LAVA_BRIDGE_ROWS - 1),
-      lane: Math.floor(Math.random() * LAVA_BRIDGE_LANES)
-    };
+    const target = this.path[Math.min(this.nextStep, this.path.length - 1)];
+    this.wrongCell = cell && !cell.goal
+      ? { step: cell.step, lane: cell.lane }
+      : { step: target.step, lane: target.lane };
     if (window.SFX && typeof window.SFX.laserHit === "function") window.SFX.laserHit();
     this.position = this.position || this.lastPosition;
+    this.shake = 15;
+    const tile = this.lastLayout && this.getTile(this.wrongCell.step, this.wrongCell.lane, this.lastLayout);
+    if (tile) {
+      const x = tile.x + tile.width / 2;
+      const y = tile.y + tile.height / 2;
+      this.spawnBurst(x, y, "#ff6b27", 22);
+      this.spawnSmoke(x, y, 10);
+      this.pops.push({ x, y, age: 0, type: "splash" });
+    }
     this.setState("lava");
   },
 
@@ -392,6 +498,22 @@ window.FLOOR_GAMES.lava_bridge = {
       return;
     }
     this.startTurn();
+  },
+
+  updateCursorRipple(point, w, h, layout) {
+    if (!point) return;
+    const position = { x: point.x * w, y: point.y * h };
+    const moved = !this.lastRipplePosition ||
+      Math.hypot(
+        position.x - this.lastRipplePosition.x,
+        position.y - this.lastRipplePosition.y
+      ) > layout.cell * 0.32;
+    if (moved && this.rippleTimer <= 0) {
+      const player = this.players[this.currentPlayer];
+      this.cursorRipples.push({ ...position, age: 0, color: player.color });
+      this.lastRipplePosition = position;
+      this.rippleTimer = 0.12;
+    }
   },
 
   spawnBurst(x, y, color, count) {
@@ -411,6 +533,21 @@ window.FLOOR_GAMES.lava_bridge = {
     }
   },
 
+  spawnSmoke(x, y, count) {
+    for (let i = 0; i < count; i += 1) {
+      this.particles.push({
+        x: x + (Math.random() - 0.5) * 24,
+        y: y + (Math.random() - 0.5) * 12,
+        vx: (Math.random() - 0.5) * 28,
+        vy: -24 - Math.random() * 55,
+        age: 0,
+        life: 0.65 + Math.random() * 0.7,
+        color: Math.random() < 0.55 ? "#6f4940" : "#c25b32",
+        size: 5 + Math.random() * 8
+      });
+    }
+  },
+
   updateParticles(dt, scale) {
     for (const particle of this.particles) {
       particle.age += dt;
@@ -421,6 +558,8 @@ window.FLOOR_GAMES.lava_bridge = {
     this.particles = this.particles.filter((particle) => particle.age < particle.life);
     for (const pop of this.pops) pop.age += dt;
     this.pops = this.pops.filter((pop) => pop.age < 0.8);
+    for (const ripple of this.cursorRipples) ripple.age += dt;
+    this.cursorRipples = this.cursorRipples.filter((ripple) => ripple.age < 0.7);
   },
 
   updateEmbers(dt) {
@@ -444,6 +583,8 @@ window.FLOOR_GAMES.lava_bridge = {
     ctx.fillStyle = background;
     ctx.fillRect(0, 0, w, h);
 
+    const waveBoost = this.currentLevel >= 3 ? 1.7 : 1;
+    const waveSpeed = this.currentLevel >= 3 ? 1.6 : 1;
     const lavaY = h * 0.76;
     const lava = ctx.createLinearGradient(0, lavaY, 0, h);
     lava.addColorStop(0, "rgba(110, 22, 7, 0.16)");
@@ -453,13 +594,47 @@ window.FLOOR_GAMES.lava_bridge = {
     ctx.beginPath();
     ctx.moveTo(0, lavaY);
     for (let x = 0; x <= w + 40; x += 40) {
-      const y = lavaY + Math.sin(x * 0.012 + this.elapsed * 1.8) * h * 0.018;
+      const y = lavaY +
+        Math.sin(x * 0.012 + this.elapsed * 1.8 * waveSpeed) *
+        h * 0.018 * waveBoost;
       ctx.lineTo(x, y);
     }
     ctx.lineTo(w, h);
     ctx.lineTo(0, h);
     ctx.closePath();
     ctx.fill();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(layout.left, layout.top, layout.boardWidth, layout.boardHeight);
+    ctx.clip();
+    const magmaBed = ctx.createLinearGradient(0, layout.top, 0, layout.top + layout.boardHeight);
+    magmaBed.addColorStop(0, "rgba(70, 14, 10, 0.92)");
+    magmaBed.addColorStop(0.55, "rgba(142, 34, 12, 0.88)");
+    magmaBed.addColorStop(1, "rgba(242, 92, 22, 0.94)");
+    ctx.fillStyle = magmaBed;
+    ctx.fillRect(layout.left, layout.top, layout.boardWidth, layout.boardHeight);
+    for (let i = 0; i < 12; i += 1) {
+      const offset = (
+        this.elapsed * (28 + i * 3) * waveSpeed +
+        i * layout.boardWidth * 0.19
+      ) % (layout.boardWidth + 100) - 50;
+      const y = layout.top + ((i * 0.173 + this.elapsed * 0.025 * waveSpeed) % 1) *
+        layout.boardHeight;
+      const alpha = 0.14 + 0.12 * Math.sin(this.elapsed * 2 + i);
+      ctx.strokeStyle = `rgba(255, ${Math.round(93 + i * 7)}, 30, ${alpha})`;
+      ctx.lineWidth = Math.max(1, layout.scale * (1.5 + (i % 3)));
+      ctx.beginPath();
+      ctx.moveTo(layout.left + offset - 54, y);
+      ctx.quadraticCurveTo(
+        layout.left + offset,
+        y - Math.sin(this.elapsed + i) * 7 * waveBoost * layout.scale,
+        layout.left + offset + 54,
+        y + Math.cos(this.elapsed * 0.8 + i) * 5 * layout.scale
+      );
+      ctx.stroke();
+    }
+    ctx.restore();
 
     ctx.save();
     ctx.strokeStyle = "rgba(255, 176, 67, 0.5)";
@@ -514,8 +689,14 @@ window.FLOOR_GAMES.lava_bridge = {
       ctx.shadowBlur = 22 * scale;
     }
     ctx.fillStyle = "rgba(0,0,0,0.65)";
+    ctx.shadowColor = "rgba(255, 80, 24, 0.78)";
+    ctx.shadowBlur = 10 * scale;
+    ctx.shadowOffsetY = 4 * scale;
     this.drawRoundedRect(ctx, x, y + gap * 0.6, width, height, radius);
     ctx.fill();
+    ctx.shadowColor = "transparent";
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
 
     const gradient = ctx.createLinearGradient(x, y, x, y + height);
     gradient.addColorStop(0, fill[0]);
@@ -526,18 +707,42 @@ window.FLOOR_GAMES.lava_bridge = {
     ctx.fillStyle = "rgba(255,255,255,0.08)";
     this.drawRoundedRect(ctx, x + 3, y + 3, width - 6, height * 0.46, radius);
     ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.13)";
+    ctx.lineWidth = Math.max(1, scale);
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y + 1);
+    ctx.lineTo(x + width - radius, y + 1);
+    ctx.stroke();
+    const textureSeed = Math.abs(Math.sin(x * 0.017 + y * 0.031));
+    ctx.strokeStyle = "rgba(0,0,0,0.2)";
+    ctx.lineWidth = Math.max(0.8, scale);
+    ctx.beginPath();
+    ctx.moveTo(x + width * (0.18 + textureSeed * 0.2), y + height * 0.34);
+    ctx.lineTo(x + width * (0.4 + textureSeed * 0.12), y + height * 0.48);
+    ctx.lineTo(x + width * (0.34 + textureSeed * 0.18), y + height * 0.64);
+    ctx.moveTo(x + width * 0.68, y + height * 0.62);
+    ctx.lineTo(x + width * 0.57, y + height * 0.75);
+    ctx.stroke();
     ctx.strokeStyle = rim;
     ctx.lineWidth = Math.max(1.5, gap * 0.55);
     this.drawRoundedRect(ctx, x, y, width, height, radius);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(255, 107, 35, 0.56)";
+    ctx.lineWidth = Math.max(1, gap * 0.3);
+    ctx.shadowColor = "#ff541a";
+    ctx.shadowBlur = 9 * scale;
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y + height - 1);
+    ctx.lineTo(x + width - radius, y + height - 1);
     ctx.stroke();
     ctx.restore();
   },
 
   getRevealedRows() {
-    if (this.currentLevel < 4) return LAVA_BRIDGE_ROWS;
+    if (this.currentLevel < 4) return this.rows;
     return Math.min(
-      LAVA_BRIDGE_ROWS,
-      Math.floor(Math.min(1, this.stateTime / (this.previewDuration * 0.8)) * LAVA_BRIDGE_ROWS) + 1
+      this.rows,
+      Math.floor(Math.min(1, this.stateTime / (this.previewDuration * 0.8)) * this.rows) + 1
     );
   },
 
@@ -563,23 +768,65 @@ window.FLOOR_GAMES.lava_bridge = {
       "#effff5"
     );
 
+    const finishStrip = {
+      x: layout.left + layout.startWidth + this.rows * layout.cell,
+      y: layout.top,
+      width: layout.finishWidth,
+      height: layout.boardHeight
+    };
+    this.drawSlab(
+      ctx,
+      finishStrip,
+      ["#4ade80", "#12663a"],
+      "#c8ffd7",
+      layout.scale,
+      true
+    );
+    window.FLOOR_GAMES_UI.drawDisplayText(
+      ctx,
+      "FINISH",
+      finishStrip.x + finishStrip.width / 2,
+      finishStrip.y + finishStrip.height / 2,
+      Math.max(10, layout.cell * 0.14),
+      "#effff5"
+    );
+
     const revealRows = this.state === "preview" ? this.getRevealedRows() : 0;
-    for (let step = 0; step < LAVA_BRIDGE_ROWS; step += 1) {
-      for (let lane = 0; lane < LAVA_BRIDGE_LANES; lane += 1) {
+    for (let step = 0; step < this.rows; step += 1) {
+      for (let lane = 0; lane < this.lanes; lane += 1) {
         const tile = this.getTile(step, lane, layout);
         let fill = mutedFill;
         let rim = mutedRim;
         let glowing = false;
 
-        if (this.cleared[step] === lane) {
+        if (
+          this.decoyCell &&
+          this.decoyCell.step === step &&
+          this.decoyCell.lane === lane &&
+          this.state !== "lava"
+        ) {
+          const crack = 0.5 + 0.5 * Math.sin(this.elapsed * 4 + step);
+          fill = [
+            `rgb(${Math.round(75 + crack * 35)}, 39, 32)`,
+            "#32170f"
+          ];
+          rim = "#b96c3a";
+        }
+
+        const cleared = this.cleared.some(
+          (entry) => entry.step === step && entry.lane === lane
+        );
+        if (cleared) {
           fill = ["#2ed276", "#125c3b"];
           rim = "#b4ffd2";
           glowing = true;
         }
+        const previewStep = this.path[step];
         if (
           this.state === "preview" &&
           step < revealRows &&
-          this.path[step] === lane
+          previewStep &&
+          previewStep.lane === lane
         ) {
           fill = ["#ffe58a", "#b96b16"];
           rim = "#fff4bd";
@@ -593,7 +840,8 @@ window.FLOOR_GAMES.lava_bridge = {
         if (
           this.state === "lava" &&
           this.stateTime > 0.55 &&
-          this.path[step] === lane
+          previewStep &&
+          previewStep.lane === lane
         ) {
           fill = ["#ee7a25", "#7d210d"];
           rim = "#ffd06a";
@@ -613,7 +861,23 @@ window.FLOOR_GAMES.lava_bridge = {
           glowing = true;
         }
 
-        this.drawSlab(ctx, tile, fill, rim, layout.scale, glowing);
+        let renderTile = tile;
+        if (
+          this.state === "lava" &&
+          this.wrongCell &&
+          this.wrongCell.step === step &&
+          this.wrongCell.lane === lane
+        ) {
+          const progress = Math.min(1, this.stateTime / 0.75);
+          const scale = 1 - progress * 0.82;
+          renderTile = {
+            x: tile.x + tile.width * (1 - scale) / 2,
+            y: tile.y + tile.height * (1 - scale) / 2,
+            width: tile.width * scale,
+            height: tile.height * scale
+          };
+        }
+        this.drawSlab(ctx, renderTile, fill, rim, layout.scale, glowing);
         if (
           this.state === "play" &&
           this.position &&
@@ -658,9 +922,9 @@ window.FLOOR_GAMES.lava_bridge = {
       }
     }
 
-    if (this.state === "play" && this.nextStep < LAVA_BRIDGE_ROWS) {
+    if (this.state === "play" && this.nextStep < this.rows) {
       const first = this.getTile(this.nextStep, 0, layout);
-      const last = this.getTile(this.nextStep, LAVA_BRIDGE_LANES - 1, layout);
+      const last = this.getTile(this.nextStep, this.lanes - 1, layout);
       const pulse = 0.65 + 0.35 * Math.sin(this.elapsed * 6);
       ctx.strokeStyle = `rgba(255, 199, 75, ${pulse})`;
       ctx.lineWidth = Math.max(2, layout.scale * 4);
@@ -701,6 +965,15 @@ window.FLOOR_GAMES.lava_bridge = {
 
   drawParticlesOnCanvas(ctx, scale) {
     ctx.save();
+    for (const ripple of this.cursorRipples) {
+      const progress = ripple.age / 0.7;
+      ctx.globalAlpha = 1 - progress;
+      ctx.strokeStyle = ripple.color;
+      ctx.lineWidth = 3 * scale;
+      ctx.beginPath();
+      ctx.arc(ripple.x, ripple.y, 8 * scale + progress * 34 * scale, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     for (const particle of this.particles) {
       const alpha = Math.max(0, 1 - particle.age / particle.life);
       ctx.globalAlpha = alpha;
@@ -712,11 +985,12 @@ window.FLOOR_GAMES.lava_bridge = {
     for (const pop of this.pops) {
       const progress = pop.age / 0.8;
       ctx.globalAlpha = 1 - progress;
-      ctx.strokeStyle = "#b4ffd2";
+      ctx.strokeStyle = pop.type === "splash" ? "#ff7a32" : "#b4ffd2";
       ctx.lineWidth = 3 * scale;
       ctx.beginPath();
       ctx.arc(pop.x, pop.y, 12 * scale + progress * 50 * scale, 0, Math.PI * 2);
       ctx.stroke();
+      if (pop.type === "splash") continue;
       window.FLOOR_GAMES_UI.drawDisplayText(
         ctx,
         "+10",
@@ -737,7 +1011,9 @@ window.FLOOR_GAMES.lava_bridge = {
       : this.state === "preview"
         ? "MEMORIZE THE ROUTE"
         : this.state === "play"
-          ? `STEP ${Math.min(this.nextStep + 1, LAVA_BRIDGE_ROWS)} OF ${LAVA_BRIDGE_ROWS}`
+          ? `STEP ${Math.min(this.nextStep + 1, this.rows)} OF ${this.rows}`
+        : this.state === "goal"
+          ? "REACH FINISH"
           : this.state === "win"
             ? "BRIDGE CROSSED"
             : this.state === "lava"
@@ -778,12 +1054,19 @@ window.FLOOR_GAMES.lava_bridge = {
       ctx.fillStyle = fraction < 0.25 ? "#ff5042" : "#ffd65a";
       ctx.fillRect(barX, barY, barWidth * fraction, barHeight);
     } else if (this.state === "preview") {
+      const countdown = `${Math.max(0, Math.ceil(this.previewDuration - this.stateTime))}`;
       ctx.fillStyle = "#ffd65a";
-      ctx.font = `700 ${Math.max(10, h * 0.022)}px system-ui, sans-serif`;
+      ctx.font = `900 ${Math.max(18, h * 0.052)}px system-ui, sans-serif`;
       ctx.fillText(
-        `${Math.max(0, Math.ceil(this.previewDuration - this.stateTime))}`,
+        countdown,
         w / 2,
-        h * 0.185
+        h * 0.072
+      );
+      ctx.textAlign = "center";
+      ctx.fillText(
+        countdown,
+        w / 2,
+        h * 0.958
       );
     }
     ctx.restore();
