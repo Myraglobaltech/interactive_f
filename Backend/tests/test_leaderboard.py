@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from fastapi import WebSocketDisconnect
 from fastapi.testclient import TestClient
 
 
@@ -54,6 +55,49 @@ class LeaderboardTests(unittest.TestCase):
             response.json(),
             {"status": "ok", "lidar_mode": "simulation"},
         )
+
+    def test_health_endpoint_reports_offline_until_sensor_is_active(self):
+        with patch.object(self.main.config, "SIMULATION_MODE", False):
+            with patch.object(self.main.tracker, "lidar", None):
+                with TestClient(self.main.app) as client:
+                    response = client.get("/health")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {"status": "ok", "lidar_mode": "offline"},
+        )
+
+    def test_health_endpoint_reports_hardware_when_sensor_is_active(self):
+        with patch.object(self.main.config, "SIMULATION_MODE", False):
+            with patch.object(self.main.tracker, "lidar", object()):
+                with TestClient(self.main.app) as client:
+                    response = client.get("/health")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"status": "ok", "lidar_mode": "hardware"})
+
+    def test_lidar_websocket_closes_without_simulating_when_driver_is_missing(self):
+        with patch.object(self.main.config, "SIMULATION_MODE", False):
+            with patch.object(self.main, "LIDAR_AVAILABLE", False):
+                with patch("lidar_service.LIDAR_AVAILABLE", False):
+                    with TestClient(self.main.app) as client:
+                        with client.websocket_connect("/ws/lidar") as websocket:
+                            with self.assertRaises(WebSocketDisconnect) as disconnected:
+                                websocket.receive_json()
+
+        self.assertEqual(disconnected.exception.code, 1011)
+
+    def test_lidar_websocket_closes_when_configured_sensor_is_unavailable(self):
+        with patch.object(self.main.config, "SIMULATION_MODE", False):
+            with patch.object(self.main.config, "LIDAR_PORT", "COM_NO_SENSOR"):
+                with TestClient(self.main.app) as client:
+                    with client.websocket_connect("/ws/lidar") as websocket:
+                        with self.assertRaises(WebSocketDisconnect) as disconnected:
+                            websocket.receive_json()
+
+        self.assertEqual(disconnected.exception.code, 1011)
+        self.assertIsNone(self.main.tracker.lidar)
 
     def test_lidar_websocket_streams_simulated_frames(self):
         with patch.object(self.main.config, "SIMULATION_MODE", True):

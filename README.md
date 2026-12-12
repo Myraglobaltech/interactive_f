@@ -11,13 +11,14 @@ From the project root, install the backend dependencies and start the app:
 ```powershell
 cd Backend
 python -m pip install -r requirements.txt
-$env:SIMULATION_MODE = "true"
 python -m uvicorn main:app --host 0.0.0.0 --port 8000
 ```
 
-Open `http://localhost:8000`. LiDAR simulation is enabled by default. Set
-`SIMULATION_MODE=false` and configure `LIDAR_PORT` (for example, `COM3` on
-Windows) to use a connected LiDAR.
+Open `http://localhost:8000`. The app shows LiDAR Offline and does not generate
+simulated player input unless a real sensor is sending frames. To explicitly
+enable simulation for development, set `SIMULATION_MODE=true`. To use a real
+LiDAR, leave simulation disabled and configure `LIDAR_PORT` (for example,
+`COM3` on Windows).
 
 With a physical LiDAR connected, choose **Calibrate Floor** in the game UI.
 Optionally capture an empty-floor baseline first to filter static walls and
@@ -33,10 +34,11 @@ dependencies with `pip install -r requirements.txt`, and use this start command:
 uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000}
 ```
 
-For a cloud demo without a physical sensor, the backend defaults to simulation
-mode. To use real hardware, deploy the backend on a machine that can access the
-LiDAR and set `SIMULATION_MODE=false`, `LIDAR_PORT`, and, if needed,
-`LIDAR_BAUDRATE`.
+Simulation is disabled by default, so a deployment without an attached LiDAR
+reports Offline and supplies no player input. To use real hardware, deploy the
+backend on a machine that can access the LiDAR and set `LIDAR_PORT` and, if
+needed, `LIDAR_BAUDRATE`. Set `SIMULATION_MODE=true` only for an intentional
+development simulation.
 
 Leaderboard scores are stored in `Backend/leaderboard.sqlite3` by default.
 Set `LEADERBOARD_DB_PATH` to a persistent disk path on the deployment service

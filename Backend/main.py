@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from typing import List
 from calibration import FloorCalibrator
 import config
-from lidar_service import LIDAR_AVAILABLE, LidarTracker
+from lidar_service import LIDAR_AVAILABLE, LidarTracker, RPLidarException
 
 app = FastAPI(title="Interactive Floor LiDAR Bridge")
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "Frontend"
@@ -66,9 +66,15 @@ initialize_leaderboard_db()
 
 @app.get("/health")
 async def health_check():
+    if config.SIMULATION_MODE:
+        lidar_mode = "simulation"
+    elif tracker.lidar is None:
+        lidar_mode = "offline"
+    else:
+        lidar_mode = "hardware"
     return {
         "status": "ok",
-        "lidar_mode": "simulation" if config.SIMULATION_MODE or not LIDAR_AVAILABLE else "hardware",
+        "lidar_mode": lidar_mode,
     }
 
 
@@ -98,6 +104,11 @@ async def save_calibration(payload: CalibrationPayload):
 
 @app.post("/api/calibration/background")
 async def capture_calibration_background():
+    if config.SIMULATION_MODE or not LIDAR_AVAILABLE or tracker.lidar is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Empty-floor capture requires a connected LiDAR sensor.",
+        )
     try:
         tracker.start_background_capture()
     except RuntimeError as error:
@@ -142,13 +153,16 @@ async def lidar_websocket(websocket: WebSocket):
                 "type": "lidar_frame",
                 "points": frame["points"],
                 "blobs": frame["blobs"],
-                "raw_blobs": frame["raw_blobs"],
+                "raw_blobs": frame.get("raw_blobs", []),
                 "raw_sample": frame["raw_sample"],
-                "background": frame["background"],
-                "simulated": config.SIMULATION_MODE or not LIDAR_AVAILABLE,
+                "background": frame.get("background"),
+                "simulated": config.SIMULATION_MODE,
             })
     except WebSocketDisconnect:
         print("Frontend disconnected.")
+    except (OSError, RuntimeError, RPLidarException) as error:
+        print(f"LiDAR unavailable: {error}")
+        await websocket.close(code=1011, reason="LiDAR offline")
 
 
 app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")

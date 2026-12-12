@@ -8,10 +8,11 @@ import config
 from calibration import FloorCalibrator
 
 try:
-    from rplidar import RPLidar
+    from rplidar import RPLidar, RPLidarException
     LIDAR_AVAILABLE = True
 except ImportError:
     LIDAR_AVAILABLE = False
+    RPLidarException = RuntimeError
 
 
 def find_blobs(points: List[Tuple[float, float]], gap: float = 150, min_points: int = 2):
@@ -159,7 +160,7 @@ class LidarTracker:
 
     async def get_points_stream(self):
         # Fallback Simulation Mode
-        if config.SIMULATION_MODE or not LIDAR_AVAILABLE:
+        if config.SIMULATION_MODE:
             while True:
                 self.simulation_time += 0.04
                 t = self.simulation_time
@@ -206,6 +207,9 @@ class LidarTracker:
                     "background": self.background_status(),
                 }
                 await asyncio.sleep(0.033)
+
+        if not LIDAR_AVAILABLE:
+            raise RuntimeError("LiDAR sensor driver is unavailable.")
 
         # Real LiDAR using pure-Python rplidar-roboticia
         self.lidar = RPLidar(port=config.LIDAR_PORT, baudrate=config.LIDAR_BAUDRATE, timeout=3)
@@ -269,6 +273,8 @@ class LidarTracker:
                 # Event loop ko yield dein taaki FastAPI WebSocket smooth chale
                 await asyncio.sleep(0.01)
         finally:
-            self.lidar.stop()
-            self.lidar.stop_motor()
-            self.lidar.disconnect()
+            lidar = self.lidar
+            self.lidar = None
+            lidar.stop()
+            lidar.stop_motor()
+            lidar.disconnect()

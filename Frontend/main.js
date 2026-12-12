@@ -348,17 +348,23 @@ function connectLidarBridge() {
   const wsUrl = backendUrl("/ws/lidar");
   wsUrl.protocol = wsUrl.protocol === "https:" ? "wss:" : "ws:";
   const ws = new WebSocket(wsUrl);
-  ws.onopen = () => {
-    lidarConnected = true;
-    lidarStatus.textContent = "LiDAR: Connected";
-    lidarStatus.classList.add("connected");
-  };
   ws.onmessage = (event) => {
     const data = JSON.parse(event.data);
     if (data.type === "lidar_frame") {
       lidarSimulated = Boolean(data.simulated);
-      lidarStatus.textContent = lidarSimulated ? "LiDAR: Simulation" : "LiDAR: Connected";
-      lidarStatus.classList.toggle("connected", !lidarSimulated);
+      if (lidarSimulated) {
+        lidarConnected = false;
+        lidarPoints = [];
+        lidarBlobs = [];
+        lidarRawBlobs = [];
+        lidarStatus.textContent = "LiDAR: Offline (Mouse/Touch Mode)";
+        lidarStatus.classList.remove("connected");
+        return;
+      }
+
+      lidarConnected = true;
+      lidarStatus.textContent = "LiDAR: Connected";
+      lidarStatus.classList.add("connected");
       lidarPoints = data.points || [];
       lidarBlobs = data.blobs || [];
       lidarRawBlobs = data.raw_blobs || [];
@@ -393,9 +399,9 @@ function connectLidarBridge() {
   };
   ws.onerror = () => ws.close();
 }
-if (!backendBaseUrl && window.location.hostname.endsWith(".github.io")) {
-  lidarStatus.textContent = "LiDAR: Offline (Mouse/Touch Mode)";
-} else {
+lidarStatus.textContent = "LiDAR: Offline (Mouse/Touch Mode)";
+lidarStatus.classList.remove("connected");
+if (backendBaseUrl || !window.location.hostname.endsWith(".github.io")) {
   connectLidarBridge();
 }
 
