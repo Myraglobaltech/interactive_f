@@ -1,7 +1,6 @@
 const LAVA_BRIDGE_ROWS = 7;
 const LAVA_BRIDGE_LANES = 4;
 const LAVA_BRIDGE_DWELL = 0.35;
-
 window.FLOOR_GAMES = window.FLOOR_GAMES || {};
 window.FLOOR_GAMES.lava_bridge = {
   id: "lava_bridge",
@@ -555,11 +554,14 @@ window.FLOOR_GAMES.lava_bridge = {
       height: layout.boardHeight
     };
     this.drawSlab(ctx, strip, ["#2ed276", "#125c3b"], "#a8ffd0", layout.scale, true);
-    ctx.fillStyle = "#effff5";
-    ctx.font = `800 ${Math.max(10, layout.cell * 0.16)}px system-ui, sans-serif`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("START", strip.x + strip.width / 2, strip.y + strip.height / 2);
+    window.FLOOR_GAMES_UI.drawDisplayText(
+      ctx,
+      "START",
+      strip.x + strip.width / 2,
+      strip.y + strip.height / 2,
+      Math.max(10, layout.cell * 0.16),
+      "#effff5"
+    );
 
     const revealRows = this.state === "preview" ? this.getRevealedRows() : 0;
     for (let step = 0; step < LAVA_BRIDGE_ROWS; step += 1) {
@@ -715,10 +717,15 @@ window.FLOOR_GAMES.lava_bridge = {
       ctx.beginPath();
       ctx.arc(pop.x, pop.y, 12 * scale + progress * 50 * scale, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.fillStyle = "#fff1bd";
-      ctx.font = `800 ${24 * scale}px system-ui, sans-serif`;
-      ctx.textAlign = "center";
-      ctx.fillText("+10", pop.x, pop.y - progress * 42 * scale);
+      window.FLOOR_GAMES_UI.drawDisplayText(
+        ctx,
+        "+10",
+        pop.x,
+        pop.y - progress * 42 * scale,
+        24 * scale,
+        "#fff1bd",
+        true
+      );
     }
     ctx.restore();
   },
@@ -742,12 +749,15 @@ window.FLOOR_GAMES.lava_bridge = {
     ctx.save();
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillStyle = "#ffeed6";
-    ctx.font = `800 ${Math.max(12, h * 0.034)}px system-ui, sans-serif`;
-    ctx.shadowColor = "#fa6b23";
-    ctx.shadowBlur = 10 * scale;
-    ctx.fillText(label, w / 2, h * 0.155);
-    ctx.shadowBlur = 0;
+    window.FLOOR_GAMES_UI.drawDisplayText(
+      ctx,
+      label,
+      w / 2,
+      h * 0.155,
+      Math.max(12, h * 0.034),
+      "#ffeed6",
+      true
+    );
 
     ctx.textAlign = "left";
     ctx.fillStyle = player.color;
@@ -804,9 +814,15 @@ window.FLOOR_GAMES.lava_bridge = {
       ctx.stroke();
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillStyle = "#ffd65a";
-      ctx.font = `900 ${Math.max(16, h * 0.055)}px system-ui, sans-serif`;
-      ctx.fillText(`LEVEL ${this.currentLevel}`, cx, cy - panelHeight * 0.2);
+      window.FLOOR_GAMES_UI.drawDisplayText(
+        ctx,
+        `LEVEL ${this.currentLevel}`,
+        cx,
+        cy - panelHeight * 0.2,
+        Math.max(16, h * 0.055),
+        "#ffd65a",
+        true
+      );
       ctx.fillStyle = "#ffeed6";
       ctx.font = `700 ${Math.max(11, h * 0.027)}px system-ui, sans-serif`;
       ctx.fillText("Memorize the gold route", cx, cy + panelHeight * 0.13);
@@ -821,8 +837,6 @@ window.FLOOR_GAMES.lava_bridge = {
       ctx.fillRect(layout.left, cy - panelHeight / 2, layout.boardWidth, panelHeight);
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillStyle = this.state === "win" ? "#c8ffd7" : "#ffeed6";
-      ctx.font = `900 ${Math.max(20, h * 0.07)}px system-ui, sans-serif`;
       const heading = this.state === "win"
         ? "SAFE!"
         : this.state === "results"
@@ -830,7 +844,15 @@ window.FLOOR_GAMES.lava_bridge = {
           : this.timedOut
             ? "TIME'S UP"
             : "LAVA!";
-      ctx.fillText(heading, cx, cy - panelHeight * 0.12);
+      window.FLOOR_GAMES_UI.drawDisplayText(
+        ctx,
+        heading,
+        cx,
+        cy - panelHeight * 0.12,
+        Math.max(20, h * 0.07),
+        this.state === "win" ? "#c8ffd7" : "#ffeed6",
+        true
+      );
       ctx.fillStyle = "#ffd49b";
       ctx.font = `700 ${Math.max(11, h * 0.027)}px system-ui, sans-serif`;
       ctx.fillText(

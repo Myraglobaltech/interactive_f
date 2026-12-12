@@ -568,6 +568,43 @@ function checkLauncherFootSelection(inputs) {
   });
 }
 
+window.FLOOR_GAMES_UI = window.FLOOR_GAMES_UI || {};
+window.FLOOR_GAMES_UI.drawDisplayText = (context, text, x, y, size, color, glow = false) => {
+  const normalizedColor = color.length === 4
+    ? `#${color[1]}${color[1]}${color[2]}${color[2]}${color[3]}${color[3]}`
+    : color;
+  const mixColor = amount => `#${[1, 3, 5].map(index => {
+    const channel = parseInt(normalizedColor.slice(index, index + 2), 16);
+    return Math.round(channel + (255 - channel) * amount).toString(16).padStart(2, "0");
+  }).join("")}`;
+  const shadeColor = amount => `#${[1, 3, 5].map(index => {
+    const channel = parseInt(normalizedColor.slice(index, index + 2), 16);
+    return Math.round(channel * (1 - amount)).toString(16).padStart(2, "0");
+  }).join("")}`;
+  context.save();
+  context.font = `${size}px "Luckiest Guy", "Bangers", Impact, "Arial Black", sans-serif`;
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.lineJoin = "round";
+  context.fillStyle = "#14042b";
+  for (let depth = size * 0.09; depth > 0; depth -= 1.5) {
+    context.fillText(text, x, y + depth);
+  }
+  context.shadowColor = normalizedColor;
+  context.shadowBlur = glow ? size * 0.4 : 0;
+  context.lineWidth = size * 0.2;
+  context.strokeStyle = "#14042b";
+  context.strokeText(text, x, y);
+  context.shadowBlur = 0;
+  const gradient = context.createLinearGradient(0, y - size * 0.5, 0, y + size * 0.5);
+  gradient.addColorStop(0, mixColor(0.75));
+  gradient.addColorStop(0.5, normalizedColor);
+  gradient.addColorStop(1, shadeColor(0.35));
+  context.fillStyle = gradient;
+  context.fillText(text, x, y);
+  context.restore();
+};
+
 function drawInteractiveGameBackground(gameId) {
   const palettes = {
     neon_orbs: ["#080b24", "#25104b", "rgba(99, 102, 241, 0.3)", "#a78bfa"],

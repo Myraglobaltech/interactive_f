@@ -437,9 +437,14 @@ window.FLOOR_GAMES.star_collector = {
 
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillStyle = "#37633a";
-    ctx.font = `800 ${Math.max(11, 16 * scale)}px system-ui, sans-serif`;
-    ctx.fillText("FIND THIS ANIMAL", w / 2, y + height * 0.19);
+    window.FLOOR_GAMES_UI.drawDisplayText(
+      ctx,
+      "FIND THIS ANIMAL",
+      w / 2,
+      y + height * 0.19,
+      Math.max(11, 16 * scale),
+      "#37633a"
+    );
     ctx.font = `${Math.round(Math.min(height * 0.48, 76 * scale))}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
     ctx.fillText(this.targetAnimal.emoji, w / 2, y + height * 0.67);
     ctx.fillStyle = "#5b5241";
@@ -473,18 +478,28 @@ window.FLOOR_GAMES.star_collector = {
 
     if (this.wrongTimer > 0 && this.wrongPosition) {
       ctx.globalAlpha = this.wrongTimer / 0.45;
-      ctx.fillStyle = "#c62828";
-      ctx.font = `900 ${Math.max(18, 34 * scale)}px system-ui, sans-serif`;
-      ctx.fillText("✕ NOT THE TARGET!", this.wrongPosition.x, this.wrongPosition.y - 24 * scale);
+      window.FLOOR_GAMES_UI.drawDisplayText(
+        ctx,
+        "✕ NOT THE TARGET!",
+        this.wrongPosition.x,
+        this.wrongPosition.y - 24 * scale,
+        Math.max(18, 34 * scale),
+        "#c62828",
+        true
+      );
     }
 
     if (this.levelFlash > 0) {
       ctx.globalAlpha = Math.min(1, this.levelFlash);
-      ctx.fillStyle = "#fff8d5";
-      ctx.font = `900 ${Math.max(18, 32 * scale)}px system-ui, sans-serif`;
-      ctx.shadowColor = "#ffb300";
-      ctx.shadowBlur = 18 * scale;
-      ctx.fillText(`LEVEL ${this.currentLevel}!`, w / 2, h * 0.35);
+      window.FLOOR_GAMES_UI.drawDisplayText(
+        ctx,
+        `LEVEL ${this.currentLevel}!`,
+        w / 2,
+        h * 0.35,
+        Math.max(18, 32 * scale),
+        "#fff8d5",
+        true
+      );
     }
     ctx.restore();
   },

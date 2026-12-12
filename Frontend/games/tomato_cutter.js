@@ -186,7 +186,7 @@ window.FLOOR_GAMES.tomato_cutter = {
     ctx.arc(fuseX, fuseY, r * 0.08, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = "#f3f4f6";
-    ctx.font = `bold ${r * 0.85}px system-ui`;
+    ctx.font = `bold ${r * 0.85}px system-ui, sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText("☠", x, y + r * 0.08);
@@ -267,16 +267,16 @@ window.FLOOR_GAMES.tomato_cutter = {
     }
     ctx.globalAlpha = 1;
 
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = "bold 54px system-ui";
     for (const floater of this.floaters) {
       ctx.globalAlpha = Math.max(0, 1 - floater.age);
-      ctx.lineWidth = 8;
-      ctx.strokeStyle = "rgba(0,0,0,.55)";
-      ctx.strokeText(floater.text, floater.x, floater.y);
-      ctx.fillStyle = floater.color;
-      ctx.fillText(floater.text, floater.x, floater.y);
+      window.FLOOR_GAMES_UI.drawDisplayText(
+        ctx,
+        floater.text,
+        floater.x,
+        floater.y,
+        54,
+        floater.color
+      );
     }
     ctx.globalAlpha = 1;
   }

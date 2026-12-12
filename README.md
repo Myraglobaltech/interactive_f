@@ -45,16 +45,15 @@ if scores should survive redeployments or instance replacement.
 The Python virtual environment (`.venv`) is local-only and should not be
 uploaded; the service installs dependencies from `requirements.txt`.
 
-The backend health check is available at `/health`. When hosting the frontend
-separately (for example, on GitHub Pages), set `window.FLOOR_BACKEND_URL` in
-`Frontend/index.html` to the backend origin, such as
-`https://your-service.onrender.com`. Leave it blank when the frontend is served
-by FastAPI from the same origin.
+The backend health check is available at `/health`. The frontend is configured
+to use `https://interactive-f.onrender.com` for API, calibration, score, and
+LiDAR WebSocket requests. If the frontend is served by FastAPI from the same
+origin, `window.FLOOR_BACKEND_URL` in `Frontend/index.html` can be left blank.
 
 ## GitHub Pages preview
 
 The root `index.html` redirects to `Frontend/`, allowing GitHub Pages to show
 the game UI. The static preview supports mouse and touch input, but LiDAR,
-calibration saving, and server-backed scores require a running backend. Configure
-`window.FLOOR_BACKEND_URL` to connect that preview to the backend. On small
-screens, the game menu becomes a responsive, page-scrollable layout.
+calibration saving, and server-backed scores require a running backend. It uses
+the configured Render backend above. On small screens, the game menu becomes a
+responsive, page-scrollable layout.

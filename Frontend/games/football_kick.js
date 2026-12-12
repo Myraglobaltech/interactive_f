@@ -665,20 +665,22 @@ window.FLOOR_GAMES.football_kick = {
     ctx.restore();
 
     ctx.save();
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = `900 ${Math.min(w, h) * 0.12}px system-ui`;
-    ctx.lineWidth = Math.max(4, h * 0.012);
-    ctx.strokeStyle = "rgba(5, 25, 16, 0.85)";
-    ctx.fillStyle = "#ffffff";
-    ctx.shadowColor = this.goalColor;
-    ctx.shadowBlur = 28;
-    ctx.strokeText("GOAL!", w / 2, h * 0.43);
-    ctx.fillText("GOAL!", w / 2, h * 0.43);
-    ctx.font = `800 ${Math.min(w, h) * 0.035}px system-ui`;
-    ctx.fillStyle = this.goalColor;
-    ctx.strokeText(this.goalText, w / 2, h * 0.54);
-    ctx.fillText(this.goalText, w / 2, h * 0.54);
+    window.FLOOR_GAMES_UI.drawDisplayText(
+      ctx,
+      "GOAL!",
+      w / 2,
+      h * 0.43,
+      Math.min(w, h) * 0.12,
+      this.goalColor
+    );
+    window.FLOOR_GAMES_UI.drawDisplayText(
+      ctx,
+      this.goalText,
+      w / 2,
+      h * 0.54,
+      Math.min(w, h) * 0.035,
+      this.goalColor
+    );
     ctx.restore();
     this.goalFlash = Math.max(0, 1 - progress * 3);
   }
