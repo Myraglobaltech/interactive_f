@@ -1,7 +1,7 @@
 import json
 import os
 import numpy as np
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 CALIB_FILE = os.path.join(os.path.dirname(__file__), "calibration.json")
 
@@ -25,6 +25,7 @@ class FloorCalibrator:
         ], dtype=np.float64)
 
         self.H = None
+        self.background: Dict[str, float] = {}
         self.load()
 
     def compute_homography(self):
@@ -65,7 +66,14 @@ class FloorCalibrator:
 
     def save(self):
         with open(CALIB_FILE, "w") as f:
-            json.dump({"corners": self.src_corners.tolist()}, f, indent=2)
+            json.dump(
+                {
+                    "corners": self.src_corners.tolist(),
+                    "background": self.background,
+                },
+                f,
+                indent=2,
+            )
 
     def load(self):
         if os.path.exists(CALIB_FILE):
@@ -74,6 +82,15 @@ class FloorCalibrator:
                     data = json.load(f)
                     if "corners" in data and len(data["corners"]) == 4:
                         self.src_corners = np.array(data["corners"], dtype=np.float64)
+                    self.background = {
+                        str(int(angle) % 360): float(distance)
+                        for angle, distance in data.get("background", {}).items()
+                        if float(distance) > 0
+                    }
             except Exception as e:
                 print(f"Failed to load calibration.json: {e}")
         self.compute_homography()
+
+    def set_background(self, background: Dict[str, float]):
+        self.background = background
+        self.save()

@@ -2,13 +2,14 @@ import os
 import sqlite3
 from contextlib import closing
 from pathlib import Path
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from typing import List
 from calibration import FloorCalibrator
-from lidar_service import LidarTracker
+import config
+from lidar_service import LIDAR_AVAILABLE, LidarTracker
 
 app = FastAPI(title="Interactive Floor LiDAR Bridge")
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "Frontend"
@@ -63,6 +64,14 @@ def get_top_scores():
 initialize_leaderboard_db()
 
 
+@app.get("/health")
+async def health_check():
+    return {
+        "status": "ok",
+        "lidar_mode": "simulation" if config.SIMULATION_MODE or not LIDAR_AVAILABLE else "hardware",
+    }
+
+
 class CalibrationPayload(BaseModel):
     corners: List[List[float]]
 
@@ -85,6 +94,15 @@ async def get_calibration():
 async def save_calibration(payload: CalibrationPayload):
     calibrator.set_corners(payload.corners)
     return {"status": "calibrated", "corners": calibrator.src_corners.tolist()}
+
+
+@app.post("/api/calibration/background")
+async def capture_calibration_background():
+    try:
+        tracker.start_background_capture()
+    except RuntimeError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    return {"status": "capturing", **tracker.background_status()}
 
 
 @app.get("/api/leaderboard")
@@ -123,7 +141,11 @@ async def lidar_websocket(websocket: WebSocket):
             await websocket.send_json({
                 "type": "lidar_frame",
                 "points": frame["points"],
-                "raw_sample": frame["raw_sample"]
+                "blobs": frame["blobs"],
+                "raw_blobs": frame["raw_blobs"],
+                "raw_sample": frame["raw_sample"],
+                "background": frame["background"],
+                "simulated": config.SIMULATION_MODE or not LIDAR_AVAILABLE,
             })
     except WebSocketDisconnect:
         print("Frontend disconnected.")

@@ -39,6 +39,11 @@ const hudTimer = document.getElementById("hud-timer");
 const winnerAnnouncement = document.getElementById("winner-announcement");
 const finalScoresSummary = document.getElementById("final-scores-summary");
 const leaderboardList = document.getElementById("leaderboard-list");
+const backendBaseUrl = String(window.FLOOR_BACKEND_URL || "").trim().replace(/\/+$/, "");
+
+function backendUrl(path) {
+  return new URL(path, backendBaseUrl || window.location.origin);
+}
 const playAgainBtn = document.getElementById("play-again-btn");
 const gameoverMenuBtn = document.getElementById("gameover-menu-btn");
 
@@ -49,6 +54,8 @@ const calibInstruction = document.getElementById("calib-instruction");
 const rawCoordsDisplay = document.getElementById("raw-coords");
 const captureCornerBtn = document.getElementById("capture-corner-btn");
 const cancelCalibBtn = document.getElementById("cancel-calib-btn");
+const captureBackgroundBtn = document.getElementById("capture-background-btn");
+const backgroundStatus = document.getElementById("background-status");
 
 const CORNER_NAMES = [
   "Corner 1 (Top-Left)",
@@ -72,12 +79,16 @@ let isGameActive = false;
 
 // Sensor & Input State
 let lidarConnected = false;
+let lidarSimulated = false;
 let lidarPoints = [];
+let lidarBlobs = [];
+let lidarRawBlobs = [];
 let pointerPoints = [];
 let latestRawSample = { x_mm: 0, y_mm: 0 };
 let isCalibrating = false;
 let currentCornerStep = 0;
 let capturedCorners = [];
+let backgroundStatusMessageExpiry = 0;
 
 // Sound Mute / Unmute Button
 soundBtn.addEventListener("click", () => {
@@ -174,7 +185,7 @@ function startActualGame(gameId) {
   setupOverlay.classList.add("hidden");
   gameoverOverlay.classList.add("hidden");
   launcherOverlay.classList.add("hidden");
-  gameHud.classList.remove("hidden");
+  gameHud.classList.toggle("hidden", game.id === "dragon_dash");
   menuBtn.classList.remove("hidden");
 
   window.SFX.pop();
@@ -261,7 +272,7 @@ async function endGame(customResult = null) {
   const bestScore = Math.max(p1Score, p2Score);
 
   try {
-    const res = await fetch("/api/score", {
+    const res = await fetch(backendUrl("/api/score"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -273,10 +284,12 @@ async function endGame(customResult = null) {
         aspect_ratio: ratioSelect.value
       })
     });
+    if (!res.ok) throw new Error(`Score save failed (${res.status})`);
     const data = await res.json();
     renderLeaderboard(data.leaderboard || []);
-  } catch {
-    leaderboardList.innerHTML = `<li><span>${bestPlayer} (${currentGame.title})</span><strong>${bestScore} pts</strong></li>`;
+  } catch (error) {
+    console.error("Could not save the score to the backend:", error);
+    leaderboardList.innerHTML = `<li><span>${bestPlayer} (${currentGame.title}) — not saved</span><strong>${bestScore} pts</strong></li>`;
   }
 }
 
@@ -332,8 +345,9 @@ fullscreenBtn.addEventListener("click", () => {
 
 // 6. LiDAR WebSocket Connection
 function connectLidarBridge() {
-  const wsProtocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-  const ws = new WebSocket(`${wsProtocol}//${window.location.host}/ws/lidar`);
+  const wsUrl = backendUrl("/ws/lidar");
+  wsUrl.protocol = wsUrl.protocol === "https:" ? "wss:" : "ws:";
+  const ws = new WebSocket(wsUrl);
   ws.onopen = () => {
     lidarConnected = true;
     lidarStatus.textContent = "LiDAR: Connected";
@@ -342,25 +356,44 @@ function connectLidarBridge() {
   ws.onmessage = (event) => {
     const data = JSON.parse(event.data);
     if (data.type === "lidar_frame") {
+      lidarSimulated = Boolean(data.simulated);
+      lidarStatus.textContent = lidarSimulated ? "LiDAR: Simulation" : "LiDAR: Connected";
+      lidarStatus.classList.toggle("connected", !lidarSimulated);
       lidarPoints = data.points || [];
+      lidarBlobs = data.blobs || [];
+      lidarRawBlobs = data.raw_blobs || [];
+      if (data.background && Date.now() >= backgroundStatusMessageExpiry) {
+        backgroundStatus.textContent = data.background.capturing
+          ? `Capturing empty floor... ${data.background.frames_remaining} scans remaining.`
+          : data.background.has_background
+            ? "Empty-floor LiDAR baseline is saved."
+            : "No empty-floor baseline saved.";
+      }
       if (data.raw_sample) {
         latestRawSample = data.raw_sample;
         if (isCalibrating) {
-          rawCoordsDisplay.textContent = `Live Sensor: X: ${latestRawSample.x_mm} mm, Y: ${latestRawSample.y_mm} mm`;
+          rawCoordsDisplay.textContent = lidarSimulated
+            ? "Simulation positions cannot calibrate a physical floor."
+            : lidarRawBlobs.length
+              ? `Detected foot: X: ${latestRawSample.x_mm} mm, Y: ${latestRawSample.y_mm} mm`
+              : "No foot detected. Step inside the LiDAR area.";
         }
       }
     }
   };
   ws.onclose = () => {
     lidarConnected = false;
+    lidarSimulated = false;
     lidarPoints = [];
+    lidarBlobs = [];
+    lidarRawBlobs = [];
     lidarStatus.textContent = "LiDAR: Offline (Mouse/Touch Mode)";
     lidarStatus.classList.remove("connected");
     setTimeout(connectLidarBridge, 3000);
   };
   ws.onerror = () => ws.close();
 }
-if (window.location.hostname.endsWith(".github.io")) {
+if (!backendBaseUrl && window.location.hostname.endsWith(".github.io")) {
   lidarStatus.textContent = "LiDAR: Offline (Mouse/Touch Mode)";
 } else {
   connectLidarBridge();
@@ -382,8 +415,30 @@ calibrateBtn.addEventListener("click", () => {
   isCalibrating = true;
   currentCornerStep = 0;
   capturedCorners = [];
+  setupOverlay.classList.add("hidden");
+  if (!lidarConnected) {
+    backgroundStatus.textContent = "Connect the backend and LiDAR to capture an empty-floor baseline.";
+  }
   calibOverlay.classList.remove("hidden");
   updateCalibrationUI();
+});
+
+captureBackgroundBtn.addEventListener("click", async () => {
+  backgroundStatus.textContent = "Starting empty-floor capture...";
+  try {
+    const response = await fetch(backendUrl("/api/calibration/background"), {
+      method: "POST"
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.detail || `Background capture failed (${response.status})`);
+    }
+    backgroundStatus.textContent = "Capturing empty floor... keep the play area clear.";
+  } catch (error) {
+    console.error("Could not capture the empty-floor LiDAR baseline:", error);
+    backgroundStatus.textContent = error.message;
+    backgroundStatusMessageExpiry = Date.now() + 5000;
+  }
 });
 
 cancelCalibBtn.addEventListener("click", () => {
@@ -392,8 +447,28 @@ cancelCalibBtn.addEventListener("click", () => {
 });
 
 captureCornerBtn.addEventListener("click", async () => {
-  const sampleX = lidarConnected ? latestRawSample.x_mm : (currentCornerStep === 0 || currentCornerStep === 3 ? -1500 : 1500);
-  const sampleY = lidarConnected ? latestRawSample.y_mm : (currentCornerStep < 2 ? 500 : 2500);
+  if (!lidarConnected || lidarSimulated) {
+    rawCoordsDisplay.textContent = lidarSimulated
+      ? "Connect a physical LiDAR sensor to calibrate the floor."
+      : "Connect the backend and LiDAR before capturing floor corners.";
+    return;
+  }
+  const targets = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  const [targetX, targetY] = targets[currentCornerStep];
+  const candidates = lidarRawBlobs
+    .filter((blob) => Number.isFinite(blob.x_mm) && Number.isFinite(blob.y_mm))
+    .sort((a, b) => {
+      const distance = (blob) => Number.isFinite(blob.x) && Number.isFinite(blob.y)
+        ? Math.hypot(blob.x - targetX, blob.y - targetY)
+        : Infinity;
+      return distance(a) - distance(b);
+    });
+  if (candidates.length === 0) {
+    rawCoordsDisplay.textContent = "No foot detected. Step on the marked corner and try again.";
+    return;
+  }
+  const sampleX = candidates[0].x_mm;
+  const sampleY = candidates[0].y_mm;
   capturedCorners.push([sampleX, sampleY]);
   currentCornerStep++;
 
@@ -401,14 +476,15 @@ captureCornerBtn.addEventListener("click", async () => {
     updateCalibrationUI();
   } else {
     try {
-      const res = await fetch("/api/calibration", {
+      const res = await fetch(backendUrl("/api/calibration"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ corners: capturedCorners })
       });
       if (!res.ok) throw new Error("Calibration request failed");
       alert("Floor Calibration Saved Successfully!");
-    } catch {
+    } catch (error) {
+      console.error("Could not save floor calibration to the backend:", error);
       alert("Floor calibration requires a running backend.");
     }
     isCalibrating = false;
@@ -464,6 +540,7 @@ floorContainer.addEventListener("touchend", () => (pointerPoints = []));
 function checkLauncherFootSelection(inputs) {
   const stageRect = floorContainer.getBoundingClientRect();
   const cards = document.querySelectorAll(".game-card");
+  const feet = lidarConnected && !lidarSimulated ? inputs : [];
 
   cards.forEach((card) => {
     const id = card.dataset.gameId;
@@ -473,11 +550,11 @@ function checkLauncherFootSelection(inputs) {
     const minY = (rect.top - stageRect.top) / stageRect.height;
     const maxY = (rect.bottom - stageRect.top) / stageRect.height;
 
-    const footInside = inputs.some(
+    const footInside = feet.some(
       (p) => p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY
     );
 
-    if (footInside && lidarPoints.length > 0) {
+    if (footInside) {
       card.classList.add("foot-hover");
       cardHoverTimers[id] = Math.min(100, cardHoverTimers[id] + 1.5);
       if (cardHoverTimers[id] >= 100) openPlayerSetup(id);
@@ -495,8 +572,8 @@ function drawInteractiveGameBackground(gameId) {
   const palettes = {
     neon_orbs: ["#080b24", "#25104b", "rgba(99, 102, 241, 0.3)", "#a78bfa"],
     whack_a_mole: ["#102b24", "#25472c", "rgba(74, 222, 128, 0.28)", "#86efac"],
-    water_ripples: ["#041b36", "#075985", "rgba(34, 211, 238, 0.3)", "#67e8f9"],
-    color_tiles: ["#10152c", "#1d3150", "rgba(56, 189, 248, 0.3)", "#7dd3fc"],
+    dragon_dash: ["#04101c", "#0b0a2e", "rgba(255, 145, 0, 0.3)", "#ffab40"],
+    lava_bridge: ["#10090d", "#260a0b", "rgba(255, 87, 34, 0.3)", "#ffb347"],
     balloon_pop: ["#152f58", "#426e9c", "rgba(251, 191, 36, 0.3)", "#fde68a"],
     laser_dodge: ["#160d24", "#32152b", "rgba(248, 113, 113, 0.3)", "#fca5a5"],
     football_kick: ["#12412f", "#176444", "rgba(74, 222, 128, 0.3)", "#bbf7d0"],
@@ -536,28 +613,6 @@ function drawInteractiveGameBackground(gameId) {
       ctx.moveTo(x, y);
       ctx.lineTo(x + 10, y - 18);
       ctx.stroke();
-    }
-  } else if (gameId === "water_ripples") {
-    ctx.lineWidth = 2;
-    for (let row = 0; row < 18; row++) {
-      ctx.beginPath();
-      for (let x = 0; x <= canvas.width; x += 24) {
-        const y = row * 54 + Math.sin(x * 0.012 + time * 1.4 + row) * 10;
-        if (x === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.strokeStyle = `rgba(125, 211, 252, ${0.06 + (row % 3) * 0.025})`;
-      ctx.stroke();
-    }
-  } else if (gameId === "color_tiles") {
-    const tile = 72;
-    for (let y = 0; y < canvas.height; y += tile) {
-      for (let x = 0; x < canvas.width; x += tile) {
-        if ((x / tile + y / tile) % 2 === 0) {
-          ctx.fillStyle = "rgba(125, 211, 252, 0.035)";
-          ctx.fillRect(x + 2, y + 2, tile - 4, tile - 4);
-        }
-      }
     }
   } else if (gameId === "balloon_pop") {
     for (let i = 0; i < 7; i++) {
@@ -735,10 +790,12 @@ function drawInteractiveGameBackground(gameId) {
 // 10. Main Render Loop
 function mainLoop() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  const activeInputs = [...lidarPoints, ...pointerPoints];
+  const activeInputs = [...(lidarConnected ? lidarBlobs : []), ...pointerPoints];
 
   if (isGameActive && currentGame && !isCalibrating) {
-    drawInteractiveGameBackground(currentGame.id);
+    if (currentGame.id !== "dragon_dash") {
+      drawInteractiveGameBackground(currentGame.id);
+    }
 
     if (gameMode === "multi") {
       ctx.save();
@@ -752,9 +809,18 @@ function mainLoop() {
       ctx.restore();
     }
 
-    currentGame.update(ctx, canvas.width, canvas.height, activeInputs, handleScore, level, endGame);
+    currentGame.update(
+      ctx,
+      canvas.width,
+      canvas.height,
+      activeInputs,
+      handleScore,
+      level,
+      endGame,
+      { lidarBlobs, pointerPoints }
+    );
   } else if (!currentGame && !isCalibrating && setupOverlay.classList.contains("hidden")) {
-    checkLauncherFootSelection(activeInputs);
+    checkLauncherFootSelection(lidarBlobs);
   }
 
   for (const p of activeInputs) {

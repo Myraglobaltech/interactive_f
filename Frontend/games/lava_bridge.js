@@ -3,8 +3,8 @@ const LAVA_BRIDGE_LANES = 4;
 const LAVA_BRIDGE_DWELL = 0.35;
 
 window.FLOOR_GAMES = window.FLOOR_GAMES || {};
-window.FLOOR_GAMES.color_tiles = {
-  id: "color_tiles",
+window.FLOOR_GAMES.lava_bridge = {
+  id: "lava_bridge",
   title: "Lava Bridge",
   icon: "🌋",
   desc: "Memorize the glowing route and cross the lava one slab at a time",

@@ -4,6 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Interactive Floor 9-Game Suite</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -112,6 +115,8 @@
 
         <div class="calib-panel">
           <h2>4-Corner Floor Calibration</h2>
+          <button id="capture-background-btn" type="button">Capture empty-floor baseline</button>
+          <p id="background-status" class="raw-readout">Optional: clear the floor before capturing the LiDAR background.</p>
           <p id="calib-instruction">Step on <strong>Corner 1 (Top-Left)</strong> on the floor.</p>
           <div class="raw-readout" id="raw-coords">Live Sensor: X: 0 mm, Y: 0 mm</div>
           <div class="calib-actions">
@@ -126,16 +131,19 @@
   <!-- Sound Engine (Must load BEFORE games) -->
   <script src="sound.js"></script>
 
-  <!-- 8 Games -->
+  <!-- Game modules -->
   <script src="games/neon_orbs.js"></script>
   <script src="games/whack_a_mole.js"></script>
-  <script src="games/water_ripples.js"></script>
-  <script src="games/color_tiles.js"></script>
+  <script src="games/dragon_dash.js"></script>
+  <script src="games/lava_bridge.js"></script>
   <script src="games/ballon_pop.js"></script>
   <script src="games/laser_dodge.js"></script>
   <script src="games/football_kick.js"></script>
   <script src="games/star_collection.js"></script>
   <script src="games/tomato_cutter.js"></script>
+
+  <!-- Set a deployed backend origin here only when the frontend is hosted separately. -->
+  <script>window.FLOOR_BACKEND_URL = "";</script>
 
   <!-- Main Engine -->
   <script src="main.js"></script>

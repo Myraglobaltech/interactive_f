@@ -44,6 +44,51 @@ class LeaderboardTests(unittest.TestCase):
         self.assertEqual([entry["score"] for entry in leaderboard], list(range(11, 1, -1)))
         self.assertTrue(all(entry["game_title"] == "Animal Creature" for entry in leaderboard))
 
+    def test_health_endpoint_reports_simulation_mode(self):
+        with patch.object(self.main.config, "SIMULATION_MODE", True):
+            with TestClient(self.main.app) as client:
+                response = client.get("/health")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {"status": "ok", "lidar_mode": "simulation"},
+        )
+
+    def test_lidar_websocket_streams_simulated_frames(self):
+        with patch.object(self.main.config, "SIMULATION_MODE", True):
+            with TestClient(self.main.app) as client:
+                with client.websocket_connect("/ws/lidar") as websocket:
+                    frame = websocket.receive_json()
+
+        self.assertEqual(frame["type"], "lidar_frame")
+        self.assertIsInstance(frame["points"], list)
+        self.assertEqual(len(frame["blobs"]), 2)
+        self.assertEqual(len(frame["raw_blobs"]), 2)
+        self.assertIn("raw_sample", frame)
+        self.assertIn("background", frame)
+        self.assertTrue(frame["simulated"])
+
+    def test_empty_floor_capture_requires_hardware(self):
+        with patch.object(self.main.config, "SIMULATION_MODE", True):
+            with TestClient(self.main.app) as client:
+                response = client.post("/api/calibration/background")
+
+        self.assertEqual(response.status_code, 409)
+
+    def test_api_allows_github_pages_origin(self):
+        with TestClient(self.main.app) as client:
+            response = client.options(
+                "/api/leaderboard",
+                headers={
+                    "Origin": "https://myraglobaltech.github.io",
+                    "Access-Control-Request-Method": "GET",
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["access-control-allow-origin"], "*")
+
 
 if __name__ == "__main__":
     unittest.main()
