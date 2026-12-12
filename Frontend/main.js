@@ -96,7 +96,7 @@ soundBtn.addEventListener("click", () => {
   soundBtn.textContent = isMuted ? "🔇 Sound: OFF" : "🔊 Sound: ON";
 });
 
-// 1. Build 8-Game Launcher Cards
+// 1. Build 9-Game Launcher Cards
 const gameList = Object.values(window.FLOOR_GAMES || {});
 const cardHoverTimers = {};
 
@@ -122,6 +122,15 @@ gameList.forEach((game) => {
 function openPlayerSetup(gameId) {
   selectedGameId = gameId;
   const game = window.FLOOR_GAMES[gameId];
+  const singlePlayerOnly = game.id === "road_racing";
+  modeMultiBtn.disabled = singlePlayerOnly;
+  if (singlePlayerOnly) {
+    gameMode = "single";
+    window.gameMode = "single";
+    modeSingleBtn.classList.add("active");
+    modeMultiBtn.classList.remove("active");
+    p2InputGroup.classList.add("hidden");
+  }
   setupGameTitle.textContent = `${game.icon} ${game.title}`;
   launcherOverlay.classList.add("hidden");
   gameoverOverlay.classList.add("hidden");
@@ -161,6 +170,7 @@ function startActualGame(gameId) {
   const game = window.FLOOR_GAMES[gameId];
   if (!game) return;
 
+  if (currentGame && currentGame.stop) currentGame.stop();
   currentGame = game;
   p1Score = 0;
   p2Score = 0;
@@ -223,7 +233,9 @@ function handleScore(pts, hitX = 0.5) {
   }
 
   const totalScore = p1Score + p2Score;
-  const calculatedLevel = Math.floor(totalScore / 100) + 1;
+  const calculatedLevel = currentGame && currentGame.id === "road_racing"
+    ? currentGame.level
+    : Math.floor(totalScore / 100) + 1;
   if (calculatedLevel > level) {
     triggerLevelUp(calculatedLevel);
   }
@@ -233,6 +245,7 @@ function handleScore(pts, hitX = 0.5) {
 async function endGame(customResult = null) {
   isGameActive = false;
   clearInterval(timerInterval);
+  if (currentGame && currentGame.stop) currentGame.stop();
   window.SFX.gameOver();
   gameHud.classList.add("hidden");
   gameoverOverlay.classList.remove("hidden");
@@ -308,6 +321,7 @@ gameoverMenuBtn.addEventListener("click", showLauncher);
 function showLauncher() {
   isGameActive = false;
   clearInterval(timerInterval);
+  if (currentGame && currentGame.stop) currentGame.stop();
   currentGame = null;
   launcherOverlay.classList.remove("hidden");
   setupOverlay.classList.add("hidden");
@@ -613,7 +627,7 @@ window.FLOOR_GAMES_UI.drawDisplayText = (context, text, x, y, size, color, glow 
 
 function drawInteractiveGameBackground(gameId) {
   const palettes = {
-    neon_orbs: ["#080b24", "#25104b", "rgba(99, 102, 241, 0.3)", "#a78bfa"],
+    road_racing: ["#193b22", "#2f7040", "rgba(255, 190, 90, 0.26)", "#ffd08a"],
     whack_a_mole: ["#102b24", "#25472c", "rgba(74, 222, 128, 0.28)", "#86efac"],
     dragon_dash: ["#04101c", "#0b0a2e", "rgba(255, 145, 0, 0.3)", "#ffab40"],
     lava_bridge: ["#10090d", "#260a0b", "rgba(255, 87, 34, 0.3)", "#ffb347"],
@@ -623,7 +637,7 @@ function drawInteractiveGameBackground(gameId) {
     star_collector: ["#08091e", "#22123f", "rgba(192, 132, 252, 0.32)", "#e9d5ff"],
     tomato_cutter: ["#2a1309", "#5c2112", "rgba(251, 146, 60, 0.28)", "#fdba74"]
   };
-  const palette = palettes[gameId] || palettes.neon_orbs;
+  const palette = palettes[gameId] || palettes.road_racing;
   const time = performance.now() / 1000;
   const background = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
   background.addColorStop(0, palette[0]);
@@ -633,7 +647,7 @@ function drawInteractiveGameBackground(gameId) {
   ctx.fillStyle = background;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  if (gameId === "neon_orbs" || gameId === "star_collector") {
+  if (gameId === "star_collector") {
     for (let i = 0; i < 56; i++) {
       const x = ((i * 73 + 19) % 997) / 997 * canvas.width;
       const y = ((i * 137 + 31) % 991) / 991 * canvas.height;
@@ -836,11 +850,11 @@ function mainLoop() {
   const activeInputs = [...(lidarConnected ? lidarBlobs : []), ...pointerPoints];
 
   if (isGameActive && currentGame && !isCalibrating) {
-    if (currentGame.id !== "dragon_dash") {
+    if (currentGame.id !== "dragon_dash" && currentGame.id !== "road_racing") {
       drawInteractiveGameBackground(currentGame.id);
     }
 
-    if (gameMode === "multi") {
+    if (gameMode === "multi" && currentGame.id !== "road_racing") {
       ctx.save();
       ctx.setLineDash([16, 12]);
       ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
