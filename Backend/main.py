@@ -6,7 +6,7 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-from typing import List
+from typing import List, Optional
 from calibration import FloorCalibrator
 import config
 from lidar_service import LIDAR_AVAILABLE, LidarTracker, RPLidarException
@@ -47,18 +47,54 @@ def initialize_leaderboard_db():
             )
 
 
-def get_top_scores():
+def get_top_scores(game_title: Optional[str] = None):
+    game_filter = "WHERE game_title = ?" if game_title else ""
+    parameters = (game_title,) if game_title else ()
+    with closing(sqlite3.connect(LEADERBOARD_DB_PATH, timeout=5)) as connection:
+        connection.row_factory = sqlite3.Row
+        rows = connection.execute(
+            f"""
+            SELECT game_title, mode, player_name, score, level, aspect_ratio
+            FROM leaderboard
+            {game_filter}
+            ORDER BY score DESC, id ASC
+            LIMIT 10
+            """,
+            parameters,
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def get_leaderboards_by_game():
     with closing(sqlite3.connect(LEADERBOARD_DB_PATH, timeout=5)) as connection:
         connection.row_factory = sqlite3.Row
         rows = connection.execute(
             """
+            WITH ranked_scores AS (
+                SELECT
+                    game_title,
+                    mode,
+                    player_name,
+                    score,
+                    level,
+                    aspect_ratio,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY game_title
+                        ORDER BY score DESC, id ASC
+                    ) AS rank
+                FROM leaderboard
+            )
             SELECT game_title, mode, player_name, score, level, aspect_ratio
-            FROM leaderboard
-            ORDER BY score DESC, id ASC
-            LIMIT 10
+            FROM ranked_scores
+            WHERE rank <= 10
+            ORDER BY game_title, score DESC
             """
         ).fetchall()
-    return [dict(row) for row in rows]
+
+    leaderboards = {}
+    for row in rows:
+        leaderboards.setdefault(row["game_title"], []).append(dict(row))
+    return leaderboards
 
 
 initialize_leaderboard_db()
@@ -117,8 +153,13 @@ async def capture_calibration_background():
 
 
 @app.get("/api/leaderboard")
-async def get_leaderboard():
-    return {"leaderboard": get_top_scores()}
+async def get_leaderboard(game_title: Optional[str] = None):
+    return {"leaderboard": get_top_scores(game_title)}
+
+
+@app.get("/api/leaderboard/categories")
+async def get_leaderboard_categories():
+    return {"leaderboards_by_game": get_leaderboards_by_game()}
 
 
 @app.post("/api/score")
@@ -141,7 +182,12 @@ async def save_score(payload: ScorePayload):
                     score["aspect_ratio"],
                 ),
             )
-    return {"status": "saved", "leaderboard": get_top_scores()}
+    return {
+        "status": "saved",
+        "leaderboard": get_top_scores(),
+        "game_leaderboard": get_top_scores(score["game_title"]),
+        "leaderboards_by_game": get_leaderboards_by_game(),
+    }
 
 
 @app.websocket("/ws/lidar")

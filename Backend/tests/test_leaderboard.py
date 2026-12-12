@@ -45,6 +45,60 @@ class LeaderboardTests(unittest.TestCase):
         self.assertEqual([entry["score"] for entry in leaderboard], list(range(11, 1, -1)))
         self.assertTrue(all(entry["game_title"] == "Animal Creature" for entry in leaderboard))
 
+    def test_road_racing_score_is_returned_even_when_outside_global_top_ten(self):
+        with TestClient(self.main.app) as client:
+            for score in range(100, 1100, 100):
+                client.post(
+                    "/api/score",
+                    json={
+                        "game_title": "Dragon Dash",
+                        "mode": "single",
+                        "player_name": "Other Player",
+                        "score": score,
+                        "level": 1,
+                        "aspect_ratio": "16:10",
+                    },
+                )
+
+            response = client.post(
+                "/api/score",
+                json={
+                    "game_title": "Road Racing",
+                    "mode": "single",
+                    "player_name": "Road Player",
+                    "score": 50,
+                    "level": 1,
+                    "aspect_ratio": "16:10",
+                },
+            )
+            game_leaderboard = response.json()["game_leaderboard"]
+            leaderboards_by_game = response.json()["leaderboards_by_game"]
+            categories_response = client.get("/api/leaderboard/categories")
+            filtered_response = client.get(
+                "/api/leaderboard",
+                params={"game_title": "Road Racing"},
+            )
+            global_leaderboard = client.get("/api/leaderboard").json()["leaderboard"]
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(game_leaderboard), 1)
+        self.assertEqual(game_leaderboard[0]["game_title"], "Road Racing")
+        self.assertEqual(game_leaderboard[0]["score"], 50)
+        self.assertIn("Dragon Dash", leaderboards_by_game)
+        self.assertEqual(
+            leaderboards_by_game["Road Racing"][0]["score"],
+            50,
+        )
+        self.assertEqual(
+            categories_response.json()["leaderboards_by_game"],
+            leaderboards_by_game,
+        )
+        self.assertEqual(
+            filtered_response.json()["leaderboard"],
+            game_leaderboard,
+        )
+        self.assertFalse(any(entry["game_title"] == "Road Racing" for entry in global_leaderboard))
+
     def test_health_endpoint_reports_simulation_mode(self):
         with patch.object(self.main.config, "SIMULATION_MODE", True):
             with TestClient(self.main.app) as client:

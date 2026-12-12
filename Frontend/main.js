@@ -39,6 +39,8 @@ const hudTimer = document.getElementById("hud-timer");
 const winnerAnnouncement = document.getElementById("winner-announcement");
 const finalScoresSummary = document.getElementById("final-scores-summary");
 const leaderboardList = document.getElementById("leaderboard-list");
+const leaderboardTitle = document.getElementById("leaderboard-title");
+const leaderboardStatus = document.getElementById("leaderboard-status");
 const backendBaseUrl = String(window.FLOOR_BACKEND_URL || "").trim().replace(/\/+$/, "");
 
 function backendUrl(path) {
@@ -243,9 +245,11 @@ function handleScore(pts, hitX = 0.5) {
 
 // 4. Game Over & Save Score to FastAPI Leaderboard
 async function endGame(customResult = null) {
+  const finishedGame = currentGame;
+  if (!finishedGame) return;
   isGameActive = false;
   clearInterval(timerInterval);
-  if (currentGame && currentGame.stop) currentGame.stop();
+  if (finishedGame.stop) finishedGame.stop();
   window.SFX.gameOver();
   gameHud.classList.add("hidden");
   gameoverOverlay.classList.remove("hidden");
@@ -283,13 +287,14 @@ async function endGame(customResult = null) {
 
   const bestPlayer = gameMode === "multi" && p2Score > p1Score ? p2Name : p1Name;
   const bestScore = Math.max(p1Score, p2Score);
+  const currentRun = { player_name: bestPlayer, score: bestScore, level };
 
   try {
     const res = await fetch(backendUrl("/api/score"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        game_title: currentGame.title,
+        game_title: finishedGame.title,
         mode: gameMode,
         player_name: bestPlayer,
         score: bestScore,
@@ -299,20 +304,68 @@ async function endGame(customResult = null) {
     });
     if (!res.ok) throw new Error(`Score save failed (${res.status})`);
     const data = await res.json();
-    renderLeaderboard(data.leaderboard || []);
+    leaderboardTitle.textContent = "🏆 Scores by Game";
+    leaderboardStatus.textContent = "";
+    renderLeaderboard(data.leaderboards_by_game || {}, finishedGame.title, currentRun);
   } catch (error) {
     console.error("Could not save the score to the backend:", error);
-    leaderboardList.innerHTML = `<li><span>${bestPlayer} (${currentGame.title}) — not saved</span><strong>${bestScore} pts</strong></li>`;
+    leaderboardTitle.textContent = "🏆 Scores by Game";
+    leaderboardStatus.textContent =
+      "Could not confirm the save. Your current run is shown below.";
+    renderLeaderboard({}, finishedGame.title, currentRun);
   }
 }
 
-function renderLeaderboard(entries) {
-  leaderboardList.innerHTML = entries
-    .map(
-      (item, idx) =>
-        `<li><span>#${idx + 1} ${item.player_name} (${item.game_title})</span><strong>${item.score} pts (Lvl ${item.level})</strong></li>`
-    )
-    .join("");
+function renderLeaderboard(leaderboardsByGame, currentGameTitle, currentRun) {
+  leaderboardList.replaceChildren();
+
+  for (const game of Object.values(window.FLOOR_GAMES || {})) {
+    const category = document.createElement("section");
+    category.className = "leaderboard-category";
+
+    const heading = document.createElement("h4");
+    heading.textContent = `${game.icon} ${game.title}`;
+    category.appendChild(heading);
+
+    const scores = (leaderboardsByGame[game.title] || []).slice(0, 3);
+    if (game.title === currentGameTitle) {
+      const currentIndex = scores.findIndex(
+        score =>
+          score.player_name === currentRun.player_name &&
+          score.score === currentRun.score &&
+          score.level === currentRun.level
+      );
+      if (currentIndex >= 0) {
+        scores[currentIndex].isCurrentRun = true;
+      } else {
+        scores.push({ ...currentRun, isCurrentRun: true });
+      }
+    }
+
+    if (!scores.length) {
+      const emptyState = document.createElement("p");
+      emptyState.className = "leaderboard-empty";
+      emptyState.textContent = "No scores yet";
+      category.appendChild(emptyState);
+    } else {
+      const list = document.createElement("ol");
+      for (const score of scores) {
+        const row = document.createElement("li");
+        if (score.isCurrentRun) row.classList.add("current-run");
+
+        const player = document.createElement("span");
+        player.textContent = `${score.player_name}${score.isCurrentRun ? " — Current run" : ""}`;
+        const points = document.createElement("strong");
+        points.textContent = `${score.score} pts · Lvl ${score.level}`;
+
+        row.append(player, points);
+        list.appendChild(row);
+      }
+      category.appendChild(list);
+    }
+
+    leaderboardList.appendChild(category);
+  }
 }
 
 playAgainBtn.addEventListener("click", () => startActualGame(selectedGameId));

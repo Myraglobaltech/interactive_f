@@ -363,22 +363,71 @@ canvas {
   margin-bottom: 8px;
 }
 
-#leaderboard-list {
-  list-style: none;
-  max-height: 140px;
+.gameover-card {
+  width: min(920px, 100%);
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+}
+
+#leaderboard-status {
+  margin: 0 0 8px;
+  color: #fbbf24;
+  font-size: 13px;
+}
+
+.leaderboard-categories {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+  max-height: min(42vh, 360px);
   overflow-y: auto;
   text-align: left;
+}
+
+.leaderboard-category {
+  min-width: 0;
+  padding: 10px;
   background: #0b1120;
+  border: 1px solid #1e293b;
   border-radius: 8px;
-  padding: 8px 12px;
+  font-size: 13px;
+}
+
+.leaderboard-category h4 {
+  margin: 0 0 6px;
+  color: #7dd3fc;
   font-size: 14px;
 }
 
-#leaderboard-list li {
+.leaderboard-category ol {
+  margin: 0;
+  padding-left: 22px;
+}
+
+.leaderboard-category li {
   display: flex;
   justify-content: space-between;
+  gap: 8px;
   padding: 4px 0;
   border-bottom: 1px solid #1e293b;
+}
+
+.leaderboard-category li span {
+  overflow-wrap: anywhere;
+}
+
+.leaderboard-category li strong {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.leaderboard-category li.current-run {
+  color: #fde68a;
+}
+
+.leaderboard-empty {
+  margin: 0;
+  color: #94a3b8;
 }
 
 /* Calibration */

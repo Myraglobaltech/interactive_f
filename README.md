@@ -43,6 +43,12 @@ development simulation.
 Leaderboard scores are stored in `Backend/leaderboard.sqlite3` by default.
 Set `LEADERBOARD_DB_PATH` to a persistent disk path on the deployment service
 if scores should survive redeployments or instance replacement.
+The score-save response also includes the saved game's top ten as
+`game_leaderboard`; `GET /api/leaderboard?game_title=Road%20Racing` returns
+Road Racing scores without filtering out lower scores behind other games.
+`GET /api/leaderboard/categories` returns the top ten grouped by game. The
+game-over screen shows each game's top three and always highlights the run
+that just ended.
 
 The Python virtual environment (`.venv`) is local-only and should not be
 uploaded; the service installs dependencies from `requirements.txt`.
