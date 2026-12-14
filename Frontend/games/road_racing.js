@@ -161,6 +161,7 @@ window.FLOOR_GAMES.road_racing = (() => {
     title: "Road Racing",
     icon: "🏎️",
     desc: "Steer with mouse, touch, LiDAR or arrows; dodge traffic and earn near misses",
+    singlePlayerOnly: true,
 
     init() {
       this.stop();

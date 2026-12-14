@@ -19,6 +19,7 @@ window.FLOOR_GAMES.star_collector = {
   title: "Animal Creature",
   icon: "⭐",
   desc: "Find the target animal in a lively jungle chase",
+  singlePlayerOnly: true,
   runners: [],
   particles: [],
   targetAnimal: null,
@@ -373,31 +374,20 @@ window.FLOOR_GAMES.star_collector = {
       ctx.ellipse(runner.x, runner.y + 4 * scale, width * 0.35, 10 * scale * depth, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      if (runner.target && !runner.caught) {
-        const glow = 0.56 + Math.sin(this.elapsed * 6) * 0.16;
-        ctx.globalAlpha = glow;
-        ctx.strokeStyle = "#ffd54f";
-        ctx.lineWidth = Math.max(2, 4 * scale * depth);
-        ctx.beginPath();
-        ctx.ellipse(runner.x, runner.y - height * 0.38, width * 0.38, height * 0.4, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.globalAlpha = 1;
-      }
-
       ctx.translate(runner.x, runner.y - bob);
       ctx.rotate(lean);
       ctx.scale(0.93 + Math.abs(Math.sin(this.elapsed * 11 + runner.phase)) * 0.1, 1);
       ctx.textAlign = "center";
       ctx.textBaseline = "bottom";
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "#ffffff";
       ctx.font = `${Math.round(118 * scale * depth)}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
       ctx.shadowColor = "rgba(20, 34, 18, 0.45)";
       ctx.shadowBlur = 12 * scale * depth;
       ctx.fillText(runner.animal.emoji, 0, 0);
       ctx.restore();
 
-      if (runner.target && !runner.caught) {
-        this.drawLabel(ctx, runner.x, runner.y + 10 * scale, runner.animal.name, "#8a4b08", scale * depth);
-      } else if (!runner.caught) {
+      if (!runner.caught) {
         this.drawLabel(ctx, runner.x, runner.y + 10 * scale, runner.animal.name, "#234d25", scale * depth);
       }
     }
@@ -409,7 +399,7 @@ window.FLOOR_GAMES.star_collector = {
     const width = ctx.measureText(text).width + 16 * scale;
     const height = Math.max(16, 22 * scale);
     this.roundedRect(ctx, x - width / 2, y, width, height, height / 2);
-    ctx.fillStyle = color === "#8a4b08" ? "rgba(255, 213, 79, 0.94)" : "rgba(255,255,255,0.82)";
+    ctx.fillStyle = "rgba(255,255,255,0.82)";
     ctx.fill();
     ctx.fillStyle = color;
     ctx.textAlign = "center";

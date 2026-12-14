@@ -13,6 +13,14 @@ animated lettering, particles, generated background music, and sound effects.
 Mouse, touch, and supported floor-tracking inputs work with the existing solo
 and two-player modes.
 
+## Lava Bridge
+
+The standalone Lava Bridge document is embedded in `Frontend/index.html` and
+loaded into an iframe by `Frontend/games/lava_bridge.js`. The adapter forwards
+normalized LiDAR positions to the game's `setFloorPoints` hook. Menu controls and
+gameplay use hover/dwell rather than click actions; the local best-score storage
+remains intact.
+
 ## Run locally
 
 From the project root, install the backend dependencies and start the app:

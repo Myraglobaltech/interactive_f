@@ -13,6 +13,7 @@ window.FLOOR_GAMES.dragon_dash = (() => {
     title: "Dragon Dash",
     icon: "🐉",
     desc: "Chase glowing pearls, freeze the dragon, and dodge its fire",
+    singlePlayerOnly: true,
 
     init() {
       this.width = 0;

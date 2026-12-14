@@ -699,6 +699,42 @@ canvas {
   font-weight: 700;
 }
 
+#setup-game-title,
+#hud-game-title {
+  font-family: "Luckiest Guy", cursive;
+  color: #ff7b8f;
+  -webkit-text-stroke: 1px #7a1830;
+  text-shadow: 0 1px 0 #7a1830, 0 0 10px rgba(255, 80, 120, 0.65);
+}
+
+#setup-game-title {
+  font-size: clamp(2rem, 4.6vw, 3.4rem);
+  -webkit-text-stroke: clamp(1px, 0.28vw, 3px) #7a1830;
+  text-shadow:
+    0 2px 0 #7a1830,
+    0 4px 0 #5b1022,
+    0 0 18px rgba(255, 80, 120, 0.8);
+  animation: game-title-pop 1.5s ease-in-out infinite;
+  transform-origin: center;
+}
+
+#hud-game-title {
+  font-size: clamp(13px, 1.8vw, 20px);
+}
+
+.p1-box,
+.p2-box {
+  font-family: "Luckiest Guy", cursive;
+  color: #ff7b8f;
+  -webkit-text-stroke: 0.5px #7a1830;
+  text-shadow: 0 1px 0 #7a1830, 0 0 8px rgba(255, 80, 120, 0.7);
+}
+
+@keyframes game-title-pop {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+
 .mode-toggle {
   display: flex;
   flex-wrap: wrap;
@@ -717,6 +753,29 @@ canvas {
   background: var(--brand-orange);
   border-color: var(--brand-orange);
   color: var(--surface-white);
+}
+
+.game-btn {
+  position: relative;
+  overflow: hidden;
+  font-family: "Outfit", sans-serif;
+  font-weight: 700;
+}
+
+.game-btn::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 50%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
+  animation: game-btn-shine 3s infinite;
+  pointer-events: none;
+}
+
+@keyframes game-btn-shine {
+  to { left: 200%; }
 }
 
 .input-group {
@@ -749,8 +808,55 @@ canvas {
   flex: 1 1 140px;
 }
 
+.start-btn {
+  background: linear-gradient(135deg, #ff8a00, #ff4d00);
+  color: #fff;
+  font-family: "Outfit", sans-serif;
+  font-weight: 700;
+  border: none;
+  border-radius: 18px;
+  padding: 16px 36px;
+  cursor: pointer;
+  box-shadow: 0 8px 25px rgba(255, 107, 0, 0.35);
+  transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.start-btn:hover {
+  transform: translateY(-6px) scale(1.05);
+  box-shadow:
+    0 15px 35px rgba(255, 107, 0, 0.5),
+    0 0 20px rgba(255, 107, 0, 0.4);
+}
+
+.start-btn:active {
+  transform: translateY(-2px) scale(0.98);
+}
+
 /* Game Over Specifics */
+.game-over {
+  display: inline-block;
+  background: linear-gradient(180deg, #ffd700, #ff9f1c, #ff6b00);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  font-family: "Oxanium", sans-serif;
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+  font-weight: 800;
+  text-shadow: 0 0 15px rgba(255, 165, 0, 0.6);
+  animation: game-over-glow 2s infinite;
+  transform-origin: center;
+}
+
+@keyframes game-over-glow {
+  50% {
+    filter: brightness(1.2);
+    transform: scale(1.03);
+  }
+}
+
 .winner-text {
+  font-family: "Outfit", sans-serif;
   font-size: 20px;
   font-weight: 800;
   color: var(--brand-orange);
@@ -762,6 +868,7 @@ canvas {
   padding: 12px;
   border-radius: 10px;
   margin-bottom: 16px;
+  font-family: "Outfit", sans-serif;
   font-size: 16px;
   line-height: 1.6;
 }
@@ -851,11 +958,12 @@ canvas {
 }
 
 .achievement-badge {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 12px;
+  justify-content: center;
   margin-bottom: 16px;
-  padding: 12px 14px;
+  padding: 12px 70px;
   border: 1px solid rgba(194, 65, 12, 0.2);
   border-radius: 14px;
   background: var(--brand-orange-soft);
@@ -868,23 +976,44 @@ canvas {
 }
 
 .achievement-medal {
+  position: absolute;
+  top: 50%;
+  left: 14px;
   display: grid;
-  flex: 0 0 auto;
   place-items: center;
   width: 48px;
   height: 48px;
   border-radius: 12px;
   background: var(--surface-white);
   font-size: 26px;
+  text-shadow: 0 0 8px rgba(255, 165, 0, 0.75);
+  transform: translateY(-50%);
+}
+
+.achievement-badge.is-visible .achievement-medal {
+  animation: achievement-medal-glow 2s ease-in-out infinite;
+}
+
+@keyframes achievement-medal-glow {
+  0%, 100% {
+    box-shadow: 0 0 8px rgba(255, 165, 0, 0.35);
+    filter: drop-shadow(0 0 2px rgba(255, 165, 0, 0.35));
+  }
+  50% {
+    box-shadow: 0 0 22px rgba(255, 165, 0, 0.85);
+    filter: drop-shadow(0 0 8px rgba(255, 165, 0, 0.75));
+  }
 }
 
 .achievement-copy {
   display: flex;
+  flex: 1;
   min-width: 0;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
   gap: 2px;
-  text-align: left;
+  font-family: "Outfit", sans-serif;
+  text-align: center;
 }
 
 .achievement-label {
@@ -897,6 +1026,7 @@ canvas {
 
 #achievement-title {
   color: var(--text-primary);
+  font-family: "Russo One", sans-serif;
   font-size: 16px;
 }
 
@@ -1127,10 +1257,31 @@ canvas {
   }
 }
 
+@media (max-width: 400px) {
+  .achievement-badge {
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .achievement-medal {
+    position: static;
+    transform: none;
+  }
+
+  .achievement-copy {
+    width: 100%;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  #setup-game-title,
+  .game-over,
+  .game-btn::before,
   #floor-container.game-slow-motion canvas,
   .confetti-piece,
   .achievement-badge.is-visible,
+  .achievement-badge.is-visible .achievement-medal,
   .gameover-actions {
     animation: none;
   }
@@ -1138,6 +1289,15 @@ canvas {
   .achievement-badge.is-visible,
   .gameover-actions {
     opacity: 1;
+    transform: none;
+  }
+
+  .start-btn {
+    transition: none;
+  }
+
+  .start-btn:hover,
+  .start-btn:active {
     transform: none;
   }
 }

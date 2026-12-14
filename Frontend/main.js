@@ -86,6 +86,7 @@ let p2Score = 0;
 let level = 1;
 let timeLeft = 60;
 let timerInterval = null;
+let levelupBannerTimeout = null;
 let isGameActive = false;
 let isGameEnding = false;
 let gameOverSequenceToken = 0;
@@ -136,7 +137,7 @@ const gameArtwork = {
   road_racing: "cards/road-racing.jpg",
   whack_a_mole: "cards/whack-a-mole.jpg",
   dragon_dash: "cards/dragon-dash.jpg",
-  lava_bridge: "cards/lava-bridge.jpg",
+  lava_bridge: "cards/lava-bridge.png",
   balloon_pop: "cards/ballon_pop.jpg",
   laser_dodge: "cards/laser-dodge.jpg",
   football_kick: "cards/football-kick.jpg",
@@ -196,8 +197,13 @@ gameList.forEach((game, index) => {
 function openPlayerSetup(gameId) {
   selectedGameId = gameId;
   const game = window.FLOOR_GAMES[gameId];
-  const singlePlayerOnly = game.id === "road_racing";
+  if (game.selfManaged) {
+    startActualGame(gameId);
+    return;
+  }
+  const singlePlayerOnly = game.singlePlayerOnly === true;
   modeMultiBtn.disabled = singlePlayerOnly;
+  modeMultiBtn.classList.toggle("hidden", singlePlayerOnly);
   if (singlePlayerOnly) {
     gameMode = "single";
     window.gameMode = "single";
@@ -244,6 +250,7 @@ function startActualGame(gameId) {
   const game = window.FLOOR_GAMES[gameId];
   if (!game) return;
 
+  clearLevelUpBanner();
   gameOverSequenceToken += 1;
   isGameEnding = false;
   resetGameOverSequence();
@@ -274,30 +281,46 @@ function startActualGame(gameId) {
   gameoverOverlay.classList.add("hidden");
   leaderboardOverlay.classList.add("hidden");
   launcherOverlay.classList.add("hidden");
-  gameHud.classList.toggle("hidden", game.id === "dragon_dash");
+  gameHud.classList.toggle("hidden", game.id === "dragon_dash" || game.selfManaged);
   menuBtn.classList.remove("hidden");
 
   window.SFX.pop();
   if (currentGame.init) currentGame.init();
 
   clearInterval(timerInterval);
-  timerInterval = setInterval(() => {
-    if (!isGameActive || isCalibrating) return;
-    timeLeft--;
-    hudTimer.textContent = timeLeft;
-    if (timeLeft <= 0) {
-      endGame();
-    }
-  }, 1000);
+  if (!game.selfManaged) {
+    timerInterval = setInterval(() => {
+      if (!isGameActive || isCalibrating) return;
+      timeLeft--;
+      hudTimer.textContent = timeLeft;
+      if (timeLeft <= 0) {
+        endGame();
+      }
+    }, 1000);
+  }
 }
 
 function triggerLevelUp(newLevel) {
+  clearLevelUpBanner();
   level = newLevel;
   hudLevel.textContent = level;
   window.SFX.levelUp();
-  levelupBanner.textContent = `🚀 LEVEL ${level}!`;
+  levelupBanner.textContent = currentGame?.id === "ocean_rescue"
+    ? `LEVEL UP! `
+    : `LEVEL ${level}!`;
   levelupBanner.classList.remove("hidden");
-  setTimeout(() => levelupBanner.classList.add("hidden"), 1400);
+  levelupBannerTimeout = setTimeout(() => {
+    levelupBanner.classList.add("hidden");
+    levelupBannerTimeout = null;
+  }, 1400);
+}
+
+function clearLevelUpBanner() {
+  if (levelupBannerTimeout !== null) {
+    clearTimeout(levelupBannerTimeout);
+    levelupBannerTimeout = null;
+  }
+  levelupBanner.classList.add("hidden");
 }
 
 function handleScore(pts, hitX = 0.5) {
@@ -316,7 +339,12 @@ function handleScore(pts, hitX = 0.5) {
     ? currentGame.level
     : Math.floor(totalScore / 100) + 1;
   if (calculatedLevel > level) {
-    triggerLevelUp(calculatedLevel);
+    if (currentGame && currentGame.id === "road_racing") {
+      level = calculatedLevel;
+      hudLevel.textContent = level;
+    } else {
+      triggerLevelUp(calculatedLevel);
+    }
   }
 }
 
@@ -324,6 +352,7 @@ function handleScore(pts, hitX = 0.5) {
 async function endGame(customResult = null) {
   const finishedGame = currentGame;
   if (!finishedGame || isGameEnding) return;
+  clearLevelUpBanner();
   const sequenceToken = ++gameOverSequenceToken;
   isGameEnding = true;
   isGameActive = false;
@@ -652,7 +681,7 @@ function startNextGame() {
   }
 
   selectedGameId = nextGame.id;
-  if (nextGame.id === "road_racing" && gameMode === "multi") {
+  if (nextGame.singlePlayerOnly && gameMode === "multi") {
     gameMode = "single";
     window.gameMode = "single";
     modeSingleBtn.classList.add("active");
@@ -664,6 +693,7 @@ function startNextGame() {
 }
 
 function showLauncher() {
+  clearLevelUpBanner();
   gameOverSequenceToken += 1;
   isGameEnding = false;
   resetGameOverSequence();
@@ -1208,7 +1238,8 @@ function mainLoop() {
     if (
       currentGame.id !== "dragon_dash" &&
       currentGame.id !== "road_racing" &&
-      currentGame.id !== "ocean_rescue"
+      currentGame.id !== "ocean_rescue" &&
+      currentGame.id !== "lava_bridge"
     ) {
       drawInteractiveGameBackground(currentGame.id);
     }
