@@ -5,6 +5,7 @@ const ratioSelect = document.getElementById("ratio-select");
 const fullscreenBtn = document.getElementById("fullscreen-btn");
 const menuBtn = document.getElementById("menu-btn");
 const soundBtn = document.getElementById("sound-btn");
+const soundLabel = document.getElementById("sound-label");
 const lidarStatus = document.getElementById("lidar-status");
 
 // Overlays
@@ -115,7 +116,8 @@ let backgroundStatusMessageExpiry = 0;
 // Sound Mute / Unmute Button
 soundBtn.addEventListener("click", () => {
   const isMuted = window.SFX.toggleMute();
-  soundBtn.textContent = isMuted ? "🔇 Sound: OFF" : "🔊 Sound: ON";
+  soundBtn.classList.toggle("is-muted", isMuted);
+  soundLabel.textContent = isMuted ? "Sound: OFF" : "Sound: ON";
 });
 
 // 1. Build the game launcher cards
@@ -603,9 +605,15 @@ function renderLeaderboard(leaderboardsByGame, currentGameTitle = null, currentR
   for (const game of Object.values(window.FLOOR_GAMES || {})) {
     const category = document.createElement("section");
     category.className = "leaderboard-category";
+    category.dataset.gameId = game.id;
+    category.tabIndex = 0;
+    category.setAttribute("role", "button");
+    category.setAttribute("aria-keyshortcuts", "Enter Space");
 
     const heading = document.createElement("h4");
+    heading.id = `leaderboard-title-${game.id}`;
     heading.textContent = `${game.icon} ${game.title}`;
+    category.setAttribute("aria-labelledby", heading.id);
     category.appendChild(heading);
 
     const scores = [...(leaderboardsByGame[game.title] || [])]
@@ -628,10 +636,14 @@ function renderLeaderboard(leaderboardsByGame, currentGameTitle = null, currentR
     if (!scores.length) {
       const emptyState = document.createElement("p");
       emptyState.className = "leaderboard-empty";
+      emptyState.id = `leaderboard-scores-${game.id}`;
       emptyState.textContent = "No scores yet";
+      category.setAttribute("aria-describedby", emptyState.id);
       category.appendChild(emptyState);
     } else {
       const list = document.createElement("ol");
+      list.id = `leaderboard-scores-${game.id}`;
+      category.setAttribute("aria-describedby", list.id);
       for (const score of scores) {
         const row = document.createElement("li");
         if (score.isCurrentRun) row.classList.add("current-run");
@@ -651,6 +663,15 @@ function renderLeaderboard(leaderboardsByGame, currentGameTitle = null, currentR
   }
 }
 
+function openLeaderboardGame(category) {
+  const gameId = category.dataset.gameId;
+  if (!window.FLOOR_GAMES[gameId]) return;
+
+  leaderboardOverlay.classList.add("hidden");
+  openPlayerSetup(gameId);
+  if (!setupOverlay.classList.contains("hidden")) modeSingleBtn.focus();
+}
+
 playAgainBtn.addEventListener("click", () => startActualGame(selectedGameId));
 nextGameBtn.addEventListener("click", startNextGame);
 gameoverMenuBtn.addEventListener("click", showLauncher);
@@ -660,9 +681,29 @@ leaderboardOverlay.addEventListener("keydown", event => {
   if (event.key === "Escape") {
     closeLeaderboard();
   } else if (event.key === "Tab") {
-    event.preventDefault();
-    closeLeaderboardBtn.focus();
+    const categories = leaderboardList.querySelectorAll(".leaderboard-category");
+    const lastCategory = categories[categories.length - 1];
+    if (event.shiftKey && document.activeElement === closeLeaderboardBtn) {
+      event.preventDefault();
+      (lastCategory || closeLeaderboardBtn).focus();
+    } else if (!event.shiftKey && document.activeElement === (lastCategory || closeLeaderboardBtn)) {
+      event.preventDefault();
+      closeLeaderboardBtn.focus();
+    }
   }
+});
+
+leaderboardList.addEventListener("click", event => {
+  const category = event.target.closest(".leaderboard-category");
+  if (category) openLeaderboardGame(category);
+});
+
+leaderboardList.addEventListener("keydown", event => {
+  if (event.key !== "Enter" && event.key !== " ") return;
+  const category = event.target.closest(".leaderboard-category");
+  if (!category) return;
+  event.preventDefault();
+  openLeaderboardGame(category);
 });
 
 function startNextGame() {
