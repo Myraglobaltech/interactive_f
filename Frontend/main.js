@@ -117,7 +117,7 @@ soundBtn.addEventListener("click", () => {
   soundBtn.textContent = isMuted ? "🔇 Sound: OFF" : "🔊 Sound: ON";
 });
 
-// 1. Build 9-Game Launcher Cards
+// 1. Build the game launcher cards
 const gameList = Object.values(window.FLOOR_GAMES || {});
 const cardHoverTimers = {};
 const startPlayingBtn = document.getElementById("start-playing-btn");
@@ -141,7 +141,8 @@ const gameArtwork = {
   laser_dodge: "cards/laser-dodge.jpg",
   football_kick: "cards/football-kick.jpg",
   star_collector: "cards/animal-creature.jpg",
-  tomato_cutter: "cards/tomato-cutter.jpg"
+  tomato_cutter: "cards/tomato-cutter.jpg",
+  ocean_rescue: "cards/ocean-rescue.svg"
 };
 
 gameList.forEach((game, index) => {
@@ -238,7 +239,7 @@ startGameBtn.addEventListener("click", () => {
   startActualGame(selectedGameId);
 });
 
-// 3. Start Game, Level Up & 60s Timer
+// 3. Start Game, Level Up & game-specific Timer
 function startActualGame(gameId) {
   const game = window.FLOOR_GAMES[gameId];
   if (!game) return;
@@ -252,14 +253,14 @@ function startActualGame(gameId) {
   p1Score = 0;
   p2Score = 0;
   level = 1;
-  timeLeft = 60;
+  timeLeft = Number.isFinite(game.duration) ? Math.max(1, Math.floor(game.duration)) : 60;
   isGameActive = true;
 
   hudGameTitle.textContent = game.title;
   hudP1Name.textContent = p1Name;
   hudP1Score.textContent = "0";
   hudLevel.textContent = "1";
-  hudTimer.textContent = "60";
+  hudTimer.textContent = String(timeLeft);
 
   if (gameMode === "multi") {
     hudP2Container.classList.remove("hidden");
@@ -983,7 +984,8 @@ function drawInteractiveGameBackground(gameId) {
     laser_dodge: ["#160d24", "#32152b", "rgba(248, 113, 113, 0.3)", "#fca5a5"],
     football_kick: ["#12412f", "#176444", "rgba(74, 222, 128, 0.3)", "#bbf7d0"],
     star_collector: ["#08091e", "#22123f", "rgba(192, 132, 252, 0.32)", "#e9d5ff"],
-    tomato_cutter: ["#2a1309", "#5c2112", "rgba(251, 146, 60, 0.28)", "#fdba74"]
+    tomato_cutter: ["#2a1309", "#5c2112", "rgba(251, 146, 60, 0.28)", "#fdba74"],
+    ocean_rescue: ["#06445d", "#031b31", "rgba(81, 227, 231, 0.3)", "#a5f3fc"]
   };
   const palette = palettes[gameId] || palettes.road_racing;
   const time = performance.now() / 1000;
@@ -1203,7 +1205,11 @@ function mainLoop() {
   const activeInputs = [...(lidarConnected ? lidarBlobs : []), ...pointerPoints];
 
   if (isGameActive && currentGame && !isCalibrating) {
-    if (currentGame.id !== "dragon_dash" && currentGame.id !== "road_racing") {
+    if (
+      currentGame.id !== "dragon_dash" &&
+      currentGame.id !== "road_racing" &&
+      currentGame.id !== "ocean_rescue"
+    ) {
       drawInteractiveGameBackground(currentGame.id);
     }
 

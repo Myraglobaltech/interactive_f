@@ -4,6 +4,15 @@ The FastAPI backend serves both the API and the frontend, so the app can be
 deployed as one service and the browser connects to the same host for HTTP and
 WebSocket requests.
 
+## Ocean Rescue
+
+Ocean Rescue adds a 180-second underwater rescue game to the frontend launcher.
+Players collect ocean waste, help sea creatures, and protect coral while
+avoiding hazards. It uses the existing canvas game loop and score API, with
+animated lettering, particles, generated background music, and sound effects.
+Mouse, touch, and supported floor-tracking inputs work with the existing solo
+and two-player modes.
+
 ## Run locally
 
 From the project root, install the backend dependencies and start the app:
