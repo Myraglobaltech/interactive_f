@@ -15,6 +15,7 @@
   <div id="hud-controls">
     <div class="controls-left">
       <button id="menu-btn" class="hidden">⬅ All Games</button>
+      <button id="leaderboard-btn" type="button">🏆 Leaderboard</button>
       <div class="status-badge" id="lidar-status">LiDAR: Connecting...</div>
     </div>
     <div class="controls-right">
@@ -54,7 +55,20 @@
 
       <!-- 9-Game Launcher Menu -->
       <div id="launcher-overlay">
-        <h1>Select Interactive Floor Game</h1>
+        <section class="hero-section" aria-labelledby="hero-title">
+          <span class="hero-sparkle hero-sparkle-one" aria-hidden="true">✦</span>
+          <span class="hero-sparkle hero-sparkle-two" aria-hidden="true">✦</span>
+          <span class="hero-sparkle hero-sparkle-three" aria-hidden="true">✦</span>
+          <p class="hero-kicker">Interactive Floor Games</p>
+          <h1 id="hero-title">✨ Welcome to Interactive Floor Games ✨</h1>
+          <p class="hero-actions-text">Run • Jump • Learn • Play</p>
+          <button id="start-playing-btn" class="hero-button" type="button">
+            <span>Start Playing</span>
+            <span aria-hidden="true">→</span>
+          </button>
+        </section>
+
+        <h2 class="launcher-title">Choose a Game</h2>
         <p class="subtitle">Step on a game card or click/tap to start</p>
         <div class="games-grid" id="games-grid"></div>
       </div>
@@ -90,22 +104,40 @@
 
       <!-- Game Over Summary & Leaderboard Modal -->
       <div id="gameover-overlay" class="hidden">
+        <div id="celebration-confetti" class="celebration-confetti" aria-hidden="true"></div>
         <div class="modal-card gameover-card">
           <h2>🏁 GAME OVER!</h2>
           <p id="winner-announcement" class="winner-text"></p>
           <div id="final-scores-summary" class="summary-box"></div>
 
-          <div class="leaderboard-section">
-            <h3 id="leaderboard-title">🏆 Scores by Game</h3>
-            <p id="leaderboard-status" role="status"></p>
-            <div id="leaderboard-list" class="leaderboard-categories"></div>
+          <div id="achievement-badge" class="achievement-badge hidden" role="status" aria-live="polite">
+            <span class="achievement-medal" aria-hidden="true">🏅</span>
+            <span class="achievement-copy">
+              <span class="achievement-label">Achievement Unlocked</span>
+              <strong id="achievement-title">Game Finisher</strong>
+              <span id="achievement-description"></span>
+            </span>
           </div>
 
-          <div class="modal-actions">
+          <div id="gameover-actions" class="modal-actions gameover-actions hidden">
             <button id="play-again-btn" class="btn-primary">↻ Play Again</button>
+            <button id="next-game-btn" class="btn-primary">▶ Next Game</button>
             <button id="gameover-menu-btn">All Games</button>
           </div>
+
         </div>
+      </div>
+
+      <!-- Leaderboard Navigation Modal -->
+      <div id="leaderboard-overlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="leaderboard-title">
+        <section class="modal-card leaderboard-card">
+          <div class="leaderboard-header">
+            <h2 id="leaderboard-title">🏆 Leaderboard</h2>
+            <button id="close-leaderboard-btn" type="button" aria-label="Close leaderboard">Close</button>
+          </div>
+          <p id="leaderboard-status" role="status" aria-live="polite"></p>
+          <div id="leaderboard-list" class="leaderboard-categories"></div>
+        </section>
       </div>
 
       <!-- 4-Corner Calibration Overlay -->
@@ -144,8 +176,19 @@
   <script src="games/animal_creature.js"></script>
   <script src="games/tomato_cutter.js"></script>
 
-  <!-- Backend origin for API, calibration, scores, and LiDAR WebSocket requests. -->
-  <script>window.FLOOR_BACKEND_URL = "https://interactive-f.onrender.com";</script>
+  <!-- Use the same backend locally, and the deployed backend for GitHub Pages. -->
+  <script>
+    if (window.location.hostname.endsWith(".github.io")) {
+      window.FLOOR_BACKEND_URL = "https://interactive-f.onrender.com";
+    } else if (
+      window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1"
+    ) {
+      window.FLOOR_BACKEND_URL = "";
+    } else {
+      window.FLOOR_BACKEND_URL = `http://${window.location.hostname}:8000`;
+    }
+  </script>
 
   <!-- Main Engine -->
   <script src="main.js"></script>

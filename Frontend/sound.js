@@ -76,6 +76,16 @@ class SoundEngine {
       setTimeout(() => this.playTone(n, "sawtooth", 0.25, 0.2), i * 160);
     });
   }
+
+  celebration() {
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((note, index) => {
+      setTimeout(
+        () => this.playTone(note, "triangle", index === notes.length - 1 ? 0.3 : 0.2, 0.22),
+        index * 110
+      );
+    });
+  }
 }
 
 window.SFX = new SoundEngine();

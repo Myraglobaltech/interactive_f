@@ -12,6 +12,7 @@ const launcherOverlay = document.getElementById("launcher-overlay");
 const gamesGrid = document.getElementById("games-grid");
 const setupOverlay = document.getElementById("setup-overlay");
 const gameoverOverlay = document.getElementById("gameover-overlay");
+const leaderboardOverlay = document.getElementById("leaderboard-overlay");
 const gameHud = document.getElementById("game-hud");
 const levelupBanner = document.getElementById("levelup-banner");
 
@@ -41,12 +42,20 @@ const finalScoresSummary = document.getElementById("final-scores-summary");
 const leaderboardList = document.getElementById("leaderboard-list");
 const leaderboardTitle = document.getElementById("leaderboard-title");
 const leaderboardStatus = document.getElementById("leaderboard-status");
+const leaderboardBtn = document.getElementById("leaderboard-btn");
+const closeLeaderboardBtn = document.getElementById("close-leaderboard-btn");
+const gameoverActions = document.getElementById("gameover-actions");
+const confettiLayer = document.getElementById("celebration-confetti");
+const achievementBadge = document.getElementById("achievement-badge");
+const achievementTitle = document.getElementById("achievement-title");
+const achievementDescription = document.getElementById("achievement-description");
 const backendBaseUrl = String(window.FLOOR_BACKEND_URL || "").trim().replace(/\/+$/, "");
 
 function backendUrl(path) {
   return new URL(path, backendBaseUrl || window.location.origin);
 }
 const playAgainBtn = document.getElementById("play-again-btn");
+const nextGameBtn = document.getElementById("next-game-btn");
 const gameoverMenuBtn = document.getElementById("gameover-menu-btn");
 
 // Calibration Elements
@@ -78,6 +87,16 @@ let level = 1;
 let timeLeft = 60;
 let timerInterval = null;
 let isGameActive = false;
+let isGameEnding = false;
+let gameOverSequenceToken = 0;
+
+function resetGameOverSequence() {
+  floorContainer.classList.remove("game-slow-motion");
+  confettiLayer.replaceChildren();
+  achievementBadge.classList.add("hidden");
+  achievementBadge.classList.remove("is-visible");
+  gameoverActions.classList.add("hidden");
+}
 
 // Sensor & Input State
 let lidarConnected = false;
@@ -101,17 +120,69 @@ soundBtn.addEventListener("click", () => {
 // 1. Build 9-Game Launcher Cards
 const gameList = Object.values(window.FLOOR_GAMES || {});
 const cardHoverTimers = {};
+const startPlayingBtn = document.getElementById("start-playing-btn");
 
-gameList.forEach((game) => {
-  const card = document.createElement("div");
+startPlayingBtn?.addEventListener("click", () => {
+  window.SFX.init();
+  const firstCard = gamesGrid.querySelector(".game-card");
+  const target = gamesGrid || firstCard;
+  target?.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (firstCard) {
+    firstCard.classList.add("foot-hover");
+    window.setTimeout(() => firstCard.classList.remove("foot-hover"), 700);
+  }
+});
+const gameArtwork = {
+  road_racing: "cards/road-racing.jpg",
+  whack_a_mole: "cards/whack-a-mole.jpg",
+  dragon_dash: "cards/dragon-dash.jpg",
+  lava_bridge: "cards/lava-bridge.jpg",
+  balloon_pop: "cards/ballon_pop.jpg",
+  laser_dodge: "cards/laser-dodge.jpg",
+  football_kick: "cards/football-kick.jpg",
+  star_collector: "cards/animal-creature.jpg",
+  tomato_cutter: "cards/tomato-cutter.jpg"
+};
+
+gameList.forEach((game, index) => {
+  const card = document.createElement("button");
   card.className = "game-card";
+  card.type = "button";
   card.dataset.gameId = game.id;
-  card.innerHTML = `
-    <div class="icon">${game.icon}</div>
-    <div class="title">${game.title}</div>
-    <div class="desc">${game.desc}</div>
-    <div class="foot-progress" id="prog-${game.id}"></div>
-  `;
+  card.style.animationDelay = `${index * 55}ms`;
+
+  const artworkFrame = document.createElement("span");
+  artworkFrame.className = "game-art-frame";
+
+  const artwork = document.createElement("img");
+  artwork.className = "game-art";
+  artwork.src = `assets/images/${gameArtwork[game.id] || "interactive-floor.png"}`;
+  artwork.alt = "";
+  artwork.loading = "lazy";
+  artwork.decoding = "async";
+  artworkFrame.appendChild(artwork);
+  card.appendChild(artworkFrame);
+
+  const content = document.createElement("span");
+  content.className = "card-content";
+
+  const title = document.createElement("span");
+  title.className = "title";
+  title.textContent = game.title;
+  content.appendChild(title);
+
+  const description = document.createElement("span");
+  description.className = "desc";
+  description.textContent = game.desc;
+  content.appendChild(description);
+  card.appendChild(content);
+
+  const progress = document.createElement("span");
+  progress.className = "foot-progress";
+  progress.id = `prog-${game.id}`;
+  progress.setAttribute("aria-hidden", "true");
+  card.appendChild(progress);
+
   card.addEventListener("click", () => {
     window.SFX.init();
     openPlayerSetup(game.id);
@@ -172,6 +243,10 @@ function startActualGame(gameId) {
   const game = window.FLOOR_GAMES[gameId];
   if (!game) return;
 
+  gameOverSequenceToken += 1;
+  isGameEnding = false;
+  resetGameOverSequence();
+
   if (currentGame && currentGame.stop) currentGame.stop();
   currentGame = game;
   p1Score = 0;
@@ -196,6 +271,7 @@ function startActualGame(gameId) {
 
   setupOverlay.classList.add("hidden");
   gameoverOverlay.classList.add("hidden");
+  leaderboardOverlay.classList.add("hidden");
   launcherOverlay.classList.add("hidden");
   gameHud.classList.toggle("hidden", game.id === "dragon_dash");
   menuBtn.classList.remove("hidden");
@@ -246,77 +322,252 @@ function handleScore(pts, hitX = 0.5) {
 // 4. Game Over & Save Score to FastAPI Leaderboard
 async function endGame(customResult = null) {
   const finishedGame = currentGame;
-  if (!finishedGame) return;
+  if (!finishedGame || isGameEnding) return;
+  const sequenceToken = ++gameOverSequenceToken;
+  isGameEnding = true;
   isGameActive = false;
   clearInterval(timerInterval);
   if (finishedGame.stop) finishedGame.stop();
-  window.SFX.gameOver();
+  resetGameOverSequence();
   gameHud.classList.add("hidden");
-  gameoverOverlay.classList.remove("hidden");
+  menuBtn.classList.add("hidden");
+  gameoverOverlay.classList.add("hidden");
+  finalScoresSummary.replaceChildren();
 
   if (customResult && customResult.bomb) {
     if (gameMode === "single") {
       winnerAnnouncement.textContent = "💥 BOOM! You lost";
-      finalScoresSummary.innerHTML = `
-        <div><strong>Final Score:</strong> ${p1Score} pts</div>
-      `;
+      appendScoreSummary("Final Score", p1Score);
     } else {
       winnerAnnouncement.textContent = `🏆 Winner: ${customResult.winnerName}!`;
-      finalScoresSummary.innerHTML = `
-        <div><strong>${p1Name}:</strong> ${p1Score} pts | <strong>${p2Name}:</strong> ${p2Score} pts</div>
-        <div><strong>💥 ${customResult.loserName} touched the bomb</strong></div>
-      `;
+      appendScoreSummary(p1Name, p1Score);
+      appendScoreSummary(p2Name, p2Score);
+      appendSummaryDetail("💥 Bomb hit", `${customResult.loserName} touched the bomb`);
     }
   } else if (gameMode === "single") {
     winnerAnnouncement.textContent = `Great Job, ${p1Name}!`;
-    finalScoresSummary.innerHTML = `
-      <div><strong>Final Score:</strong> ${p1Score} pts</div>
-      <div><strong>Level Reached:</strong> Level ${level}</div>
-    `;
+    appendScoreSummary("Final Score", p1Score);
+    appendSummaryDetail("Level Reached", `Level ${level}`);
   } else {
     let winnerMsg = "🤝 It's a Tie!";
     if (p1Score > p2Score) winnerMsg = `🏆 Winner: ${p1Name}!`;
     else if (p2Score > p1Score) winnerMsg = `🏆 Winner: ${p2Name}!`;
 
     winnerAnnouncement.textContent = winnerMsg;
-    finalScoresSummary.innerHTML = `
-      <div><strong>${p1Name}:</strong> ${p1Score} pts | <strong>${p2Name}:</strong> ${p2Score} pts</div>
-      <div><strong>Team Level Reached:</strong> Level ${level}</div>
-    `;
+    appendScoreSummary(p1Name, p1Score);
+    appendScoreSummary(p2Name, p2Score);
+    appendSummaryDetail("Team Level Reached", `Level ${level}`);
   }
 
   const bestPlayer = gameMode === "multi" && p2Score > p1Score ? p2Name : p1Name;
   const bestScore = Math.max(p1Score, p2Score);
   const currentRun = { player_name: bestPlayer, score: bestScore, level };
+  const currentGameIndex = gameList.findIndex(game => game.id === finishedGame.id);
+  const nextGame = gameList[(currentGameIndex + 1) % gameList.length];
+  nextGameBtn.textContent = nextGame ? `▶ Next: ${nextGame.title}` : "▶ Next Game";
 
+  const scoreSavePromise = saveGameScore(
+    finishedGame,
+    currentRun,
+    gameMode,
+    ratioSelect.value,
+    sequenceToken
+  );
+  const sequenceCompleted = await playGameOverSequence(
+    sequenceToken,
+    finishedGame,
+    bestScore,
+    level
+  );
+  if (!sequenceCompleted || sequenceToken !== gameOverSequenceToken) return;
+
+  isGameEnding = false;
+  await scoreSavePromise;
+}
+
+function appendScoreSummary(label, score) {
+  const total = Number.isFinite(score) ? Math.max(0, Math.floor(score)) : 0;
+  const line = document.createElement("div");
+  const labelElement = document.createElement("strong");
+  labelElement.textContent = `${label}:`;
+
+  const counter = document.createElement("span");
+  counter.className = "score-count";
+  counter.dataset.target = String(total);
+  counter.textContent = "0";
+  counter.setAttribute("aria-hidden", "true");
+
+  const accessibleScore = document.createElement("span");
+  accessibleScore.className = "visually-hidden";
+  accessibleScore.textContent = `${label}: ${total.toLocaleString()} points`;
+
+  line.append(
+    labelElement,
+    document.createTextNode(" "),
+    counter,
+    document.createTextNode(" pts"),
+    accessibleScore
+  );
+  finalScoresSummary.appendChild(line);
+}
+
+function appendSummaryDetail(label, value) {
+  const line = document.createElement("div");
+  const labelElement = document.createElement("strong");
+  labelElement.textContent = `${label}:`;
+  line.append(labelElement, document.createTextNode(` ${value}`));
+  finalScoresSummary.appendChild(line);
+}
+
+function animateScoreCounters(duration) {
+  const counters = [...finalScoresSummary.querySelectorAll(".score-count")];
+  const targets = counters.map(counter => Number(counter.dataset.target));
+  if (!counters.length) return Promise.resolve();
+
+  if (duration <= 0) {
+    counters.forEach((counter, index) => {
+      counter.textContent = targets[index].toLocaleString();
+    });
+    return Promise.resolve();
+  }
+
+  return new Promise(resolve => {
+    const startTime = performance.now();
+    const animate = currentTime => {
+      const progress = Math.min((currentTime - startTime) / duration, 1);
+      const easedProgress = 1 - Math.pow(1 - progress, 3);
+
+      counters.forEach((counter, index) => {
+        counter.textContent = Math.round(targets[index] * easedProgress).toLocaleString();
+      });
+
+      if (progress < 1) {
+        requestAnimationFrame(animate);
+      } else {
+        resolve();
+      }
+    };
+
+    requestAnimationFrame(animate);
+  });
+}
+
+function launchConfettiBlast() {
+  const bounds = confettiLayer.getBoundingClientRect();
+  const colors = ["#c2410c", "#fb923c", "#fbbf24", "#ffffff", "#1f2937"];
+
+  for (let index = 0; index < 48; index += 1) {
+    const angle = Math.random() * Math.PI * 2;
+    const distance = 90 + Math.random() * 260;
+    const size = 6 + Math.random() * 6;
+    const piece = document.createElement("span");
+    piece.className = "confetti-piece";
+    piece.style.left = `${bounds.width / 2}px`;
+    piece.style.top = `${bounds.height * 0.22}px`;
+    piece.style.setProperty("--confetti-color", colors[index % colors.length]);
+    piece.style.setProperty("--confetti-size", `${size}px`);
+    piece.style.setProperty("--confetti-height", `${size * 1.6}px`);
+    piece.style.setProperty("--confetti-x", `${Math.cos(angle) * distance}px`);
+    piece.style.setProperty("--confetti-y", `${Math.sin(angle) * distance + 120}px`);
+    piece.style.setProperty("--confetti-rotation", `${Math.random() * 900 - 450}deg`);
+    piece.style.animationDelay = `${Math.random() * 120}ms`;
+    confettiLayer.appendChild(piece);
+  }
+}
+
+async function playGameOverSequence(sequenceToken, finishedGame, bestScore, finishedLevel) {
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const wait = duration => new Promise(resolve => setTimeout(resolve, duration));
+
+  if (!reducedMotion) {
+    floorContainer.classList.add("game-slow-motion");
+    await wait(500);
+  }
+  if (sequenceToken !== gameOverSequenceToken) return false;
+
+  floorContainer.classList.remove("game-slow-motion");
+  gameoverOverlay.classList.remove("hidden");
+  await animateScoreCounters(reducedMotion ? 0 : 850);
+  if (sequenceToken !== gameOverSequenceToken) return false;
+
+  if (!reducedMotion) {
+    launchConfettiBlast();
+    await wait(180);
+  }
+  if (sequenceToken !== gameOverSequenceToken) return false;
+
+  window.SFX.celebration();
+  if (!reducedMotion) await wait(650);
+  if (sequenceToken !== gameOverSequenceToken) return false;
+
+  achievementTitle.textContent = "Game Finisher";
+  achievementDescription.textContent =
+    `${finishedGame.title} · ${bestScore.toLocaleString()} pts · Level ${finishedLevel}`;
+  achievementBadge.classList.remove("hidden");
+  requestAnimationFrame(() => {
+    if (sequenceToken === gameOverSequenceToken) {
+      achievementBadge.classList.add("is-visible");
+    }
+  });
+  if (!reducedMotion) await wait(400);
+  if (sequenceToken !== gameOverSequenceToken) return false;
+
+  gameoverActions.classList.remove("hidden");
+  return true;
+}
+
+async function saveGameScore(finishedGame, currentRun, mode, aspectRatio, sequenceToken) {
   try {
     const res = await fetch(backendUrl("/api/score"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         game_title: finishedGame.title,
-        mode: gameMode,
-        player_name: bestPlayer,
-        score: bestScore,
-        level: level,
-        aspect_ratio: ratioSelect.value
+        mode,
+        player_name: currentRun.player_name,
+        score: currentRun.score,
+        level: currentRun.level,
+        aspect_ratio: aspectRatio
       })
     });
     if (!res.ok) throw new Error(`Score save failed (${res.status})`);
     const data = await res.json();
-    leaderboardTitle.textContent = "🏆 Scores by Game";
+    if (sequenceToken !== gameOverSequenceToken) return;
     leaderboardStatus.textContent = "";
     renderLeaderboard(data.leaderboards_by_game || {}, finishedGame.title, currentRun);
   } catch (error) {
     console.error("Could not save the score to the backend:", error);
-    leaderboardTitle.textContent = "🏆 Scores by Game";
+    if (sequenceToken !== gameOverSequenceToken) return;
     leaderboardStatus.textContent =
       "Could not confirm the save. Your current run is shown below.";
     renderLeaderboard({}, finishedGame.title, currentRun);
   }
 }
 
-function renderLeaderboard(leaderboardsByGame, currentGameTitle, currentRun) {
+async function openLeaderboard() {
+  leaderboardOverlay.classList.remove("hidden");
+  closeLeaderboardBtn.focus();
+  leaderboardStatus.textContent = "Loading scores...";
+  leaderboardList.replaceChildren();
+
+  try {
+    const response = await fetch(backendUrl("/api/leaderboard/categories"));
+    if (!response.ok) throw new Error(`Leaderboard request failed (${response.status})`);
+    const data = await response.json();
+    renderLeaderboard(data.leaderboards_by_game || {});
+    leaderboardStatus.textContent = "";
+  } catch (error) {
+    console.error("Could not load the leaderboard:", error);
+    leaderboardStatus.textContent = "Could not load scores. Close and reopen the leaderboard to retry.";
+  }
+}
+
+function closeLeaderboard() {
+  leaderboardOverlay.classList.add("hidden");
+  leaderboardBtn.focus();
+}
+
+function renderLeaderboard(leaderboardsByGame, currentGameTitle = null, currentRun = null) {
   leaderboardList.replaceChildren();
 
   for (const game of Object.values(window.FLOOR_GAMES || {})) {
@@ -327,8 +578,10 @@ function renderLeaderboard(leaderboardsByGame, currentGameTitle, currentRun) {
     heading.textContent = `${game.icon} ${game.title}`;
     category.appendChild(heading);
 
-    const scores = (leaderboardsByGame[game.title] || []).slice(0, 3);
-    if (game.title === currentGameTitle) {
+    const scores = [...(leaderboardsByGame[game.title] || [])]
+      .slice(0, 3)
+      .map(score => ({ ...score }));
+    if (currentRun && game.title === currentGameTitle) {
       const currentIndex = scores.findIndex(
         score =>
           score.player_name === currentRun.player_name &&
@@ -369,9 +622,50 @@ function renderLeaderboard(leaderboardsByGame, currentGameTitle, currentRun) {
 }
 
 playAgainBtn.addEventListener("click", () => startActualGame(selectedGameId));
+nextGameBtn.addEventListener("click", startNextGame);
 gameoverMenuBtn.addEventListener("click", showLauncher);
+leaderboardBtn.addEventListener("click", openLeaderboard);
+closeLeaderboardBtn.addEventListener("click", closeLeaderboard);
+leaderboardOverlay.addEventListener("keydown", event => {
+  if (event.key === "Escape") {
+    closeLeaderboard();
+  } else if (event.key === "Tab") {
+    event.preventDefault();
+    closeLeaderboardBtn.focus();
+  }
+});
+
+function startNextGame() {
+  if (!gameList.length) {
+    console.error("Could not start the next game because no games are registered.");
+    return;
+  }
+
+  const currentGameIndex = currentGame
+    ? gameList.findIndex(game => game.id === currentGame.id)
+    : -1;
+  const nextGame = gameList[(currentGameIndex + 1) % gameList.length];
+  if (!nextGame) {
+    console.error("Could not start the next game because no games are registered.");
+    return;
+  }
+
+  selectedGameId = nextGame.id;
+  if (nextGame.id === "road_racing" && gameMode === "multi") {
+    gameMode = "single";
+    window.gameMode = "single";
+    modeSingleBtn.classList.add("active");
+    modeMultiBtn.classList.remove("active");
+    p2InputGroup.classList.add("hidden");
+  }
+
+  startActualGame(nextGame.id);
+}
 
 function showLauncher() {
+  gameOverSequenceToken += 1;
+  isGameEnding = false;
+  resetGameOverSequence();
   isGameActive = false;
   clearInterval(timerInterval);
   if (currentGame && currentGame.stop) currentGame.stop();
@@ -379,6 +673,7 @@ function showLauncher() {
   launcherOverlay.classList.remove("hidden");
   setupOverlay.classList.add("hidden");
   gameoverOverlay.classList.add("hidden");
+  leaderboardOverlay.classList.add("hidden");
   gameHud.classList.add("hidden");
   menuBtn.classList.add("hidden");
   Object.keys(cardHoverTimers).forEach((k) => (cardHoverTimers[k] = 0));
@@ -899,6 +1194,11 @@ function drawInteractiveGameBackground(gameId) {
 
 // 10. Main Render Loop
 function mainLoop() {
+  if (isGameEnding) {
+    requestAnimationFrame(mainLoop);
+    return;
+  }
+
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const activeInputs = [...(lidarConnected ? lidarBlobs : []), ...pointerPoints];
 
