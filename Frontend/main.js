@@ -137,7 +137,7 @@ startPlayingBtn?.addEventListener("click", () => {
 });
 const gameArtwork = {
   road_racing: "cards/road-racing.jpg",
-  whack_a_mole: "cards/whack-a-mole.jpg",
+  whack_a_mole: "cards/monster-smash-arena.svg",
   dragon_dash: "cards/dragon-dash.jpg",
   lava_bridge: "cards/lava-bridge.png",
   balloon_pop: "cards/ballon_pop.jpg",
@@ -366,7 +366,19 @@ async function endGame(customResult = null) {
   gameoverOverlay.classList.add("hidden");
   finalScoresSummary.replaceChildren();
 
-  if (customResult && customResult.bomb) {
+  if (customResult?.outOfHearts) {
+    const bestPlayer = gameMode === "multi" && p2Score > p1Score ? p2Name : p1Name;
+    winnerAnnouncement.textContent = gameMode === "multi"
+      ? `💔 The team ran out of hearts! Best hunter: ${bestPlayer}.`
+      : `💔 Out of hearts, ${p1Name}! Great effort.`;
+    if (gameMode === "single") {
+      appendScoreSummary("Final Score", p1Score);
+    } else {
+      appendScoreSummary(p1Name, p1Score);
+      appendScoreSummary(p2Name, p2Score);
+    }
+    appendSummaryDetail("Hearts", "0 remaining");
+  } else if (customResult && customResult.bomb) {
     if (gameMode === "single") {
       winnerAnnouncement.textContent = "💥 BOOM! You lost";
       appendScoreSummary("Final Score", p1Score);
@@ -389,6 +401,28 @@ async function endGame(customResult = null) {
     appendScoreSummary(p1Name, p1Score);
     appendScoreSummary(p2Name, p2Score);
     appendSummaryDetail("Team Level Reached", `Level ${level}`);
+  }
+
+  if (finishedGame.id === "whack_a_mole") {
+    const bestScore = Math.max(p1Score, p2Score);
+    const bestPlayer = gameMode === "multi" && p2Score > p1Score ? p2Name : p1Name;
+    const rank = bestScore > 400
+      ? "Monster King 👑"
+      : bestScore > 250
+        ? "Master Hunter"
+        : bestScore > 100
+          ? "Hunter"
+          : "Beginner";
+
+    if (customResult?.victory) {
+      winnerAnnouncement.textContent = gameMode === "multi"
+        ? `👑 Monster King defeated! Top hunter: ${bestPlayer}!`
+        : `👑 Monster King defeated! Amazing work, ${p1Name}!`;
+    } else if (!customResult?.outOfHearts && finishedGame.boss && finishedGame.boss.hp > 0) {
+      winnerAnnouncement.textContent = "The Monster King escaped! Keep practicing and try again.";
+    }
+
+    appendSummaryDetail("Arena Rank", rank);
   }
 
   const bestPlayer = gameMode === "multi" && p2Score > p1Score ? p2Name : p1Name;
@@ -616,9 +650,19 @@ function renderLeaderboard(leaderboardsByGame, currentGameTitle = null, currentR
     category.setAttribute("aria-labelledby", heading.id);
     category.appendChild(heading);
 
-    const scores = [...(leaderboardsByGame[game.title] || [])]
-      .slice(0, 3)
-      .map(score => ({ ...score }));
+    const legacyScores = game.id === "whack_a_mole"
+      ? leaderboardsByGame["Whack-A-Mole"] || []
+      : [];
+    const uniqueScores = new Map();
+    for (const score of [...(leaderboardsByGame[game.title] || []), ...legacyScores]) {
+      uniqueScores.set(
+        `${score.player_name}:${score.score}:${score.level}`,
+        { ...score }
+      );
+    }
+    const scores = [...uniqueScores.values()]
+      .sort((a, b) => b.score - a.score || b.level - a.level)
+      .slice(0, 3);
     if (currentRun && game.title === currentGameTitle) {
       const currentIndex = scores.findIndex(
         score =>
@@ -754,14 +798,31 @@ function showLauncher() {
 menuBtn.addEventListener("click", showLauncher);
 
 // 5. Aspect Ratio (16:10 & 4:3)
+function resizeCanvasToFullscreenStage() {
+  if (!document.fullscreenElement) return;
+  const bounds = floorContainer.getBoundingClientRect();
+  const width = Math.round(bounds.width);
+  const height = Math.round(bounds.height);
+  if (width > 0 && height > 0) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+}
+
 function setAspectRatio(ratio) {
   floorContainer.classList.remove("ratio-16-10", "ratio-4-3");
   if (ratio === "4:3") {
     floorContainer.classList.add("ratio-4-3");
+  } else {
+    floorContainer.classList.add("ratio-16-10");
+  }
+
+  if (document.fullscreenElement) {
+    resizeCanvasToFullscreenStage();
+  } else if (ratio === "4:3") {
     canvas.width = 1200;
     canvas.height = 900;
   } else {
-    floorContainer.classList.add("ratio-16-10");
     canvas.width = 1440;
     canvas.height = 900;
   }
@@ -772,9 +833,20 @@ if (urlParams.get("ratio") === "4:3") ratioSelect.value = "4:3";
 setAspectRatio(ratioSelect.value);
 ratioSelect.addEventListener("change", (e) => setAspectRatio(e.target.value));
 
+document.addEventListener("fullscreenchange", () => {
+  if (document.fullscreenElement) {
+    requestAnimationFrame(resizeCanvasToFullscreenStage);
+  } else {
+    setAspectRatio(ratioSelect.value);
+  }
+});
+window.addEventListener("resize", resizeCanvasToFullscreenStage);
+
 fullscreenBtn.addEventListener("click", () => {
-  if (!document.fullscreenElement) document.documentElement.requestFullscreen();
-  else document.exitFullscreen();
+  const operation = document.fullscreenElement
+    ? document.exitFullscreen()
+    : document.documentElement.requestFullscreen?.();
+  operation?.catch(error => console.error("Could not toggle fullscreen mode:", error));
 });
 
 // 6. LiDAR WebSocket Connection
@@ -851,7 +923,7 @@ function updateCalibrationUI() {
   captureCornerBtn.textContent = `Capture ${CORNER_NAMES[currentCornerStep]}`;
 }
 
-calibrateBtn.addEventListener("click", () => {
+function startFloorCalibration() {
   isCalibrating = true;
   currentCornerStep = 0;
   capturedCorners = [];
@@ -861,7 +933,9 @@ calibrateBtn.addEventListener("click", () => {
   }
   calibOverlay.classList.remove("hidden");
   updateCalibrationUI();
-});
+}
+
+calibrateBtn.addEventListener("click", startFloorCalibration);
 
 captureBackgroundBtn.addEventListener("click", async () => {
   backgroundStatus.textContent = "Starting empty-floor capture...";
@@ -1048,7 +1122,7 @@ window.FLOOR_GAMES_UI.drawDisplayText = (context, text, x, y, size, color, glow 
 function drawInteractiveGameBackground(gameId) {
   const palettes = {
     road_racing: ["#193b22", "#2f7040", "rgba(255, 190, 90, 0.26)", "#ffd08a"],
-    whack_a_mole: ["#102b24", "#25472c", "rgba(74, 222, 128, 0.28)", "#86efac"],
+    whack_a_mole: ["#080b20", "#151033", "rgba(168, 85, 247, 0.3)", "#a5f3fc"],
     dragon_dash: ["#04101c", "#0b0a2e", "rgba(255, 145, 0, 0.3)", "#ffab40"],
     lava_bridge: ["#10090d", "#260a0b", "rgba(255, 87, 34, 0.3)", "#ffb347"],
     balloon_pop: ["#152f58", "#426e9c", "rgba(251, 191, 36, 0.3)", "#fde68a"],
@@ -1078,20 +1152,16 @@ function drawInteractiveGameBackground(gameId) {
     }
     ctx.globalAlpha = 1;
   } else if (gameId === "whack_a_mole") {
-    for (let y = 0; y < canvas.height; y += 42) {
-      ctx.fillStyle = y % 84 === 0 ? "rgba(134, 239, 172, 0.045)" : "rgba(5, 20, 17, 0.06)";
-      ctx.fillRect(0, y, canvas.width, 21);
-    }
-    ctx.strokeStyle = "rgba(187, 247, 208, 0.08)";
-    ctx.lineWidth = 2;
-    for (let i = 0; i < 34; i++) {
-      const x = (i * 97) % canvas.width;
-      const y = (i * 173) % canvas.height;
+    for (let i = 0; i < 52; i++) {
+      const x = ((i * 193 + 47) % 997) / 997 * canvas.width;
+      const y = ((i * 317 + 91) % 991) / 991 * canvas.height;
+      ctx.globalAlpha = 0.2 + (Math.sin(time * 2 + i) + 1) * 0.15;
+      ctx.fillStyle = i % 2 === 0 ? "#67e8f9" : "#c084fc";
       ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + 10, y - 18);
-      ctx.stroke();
+      ctx.arc(x, y, i % 5 === 0 ? 3 : 1.5, 0, Math.PI * 2);
+      ctx.fill();
     }
+    ctx.globalAlpha = 1;
   } else if (gameId === "balloon_pop") {
     for (let i = 0; i < 7; i++) {
       const x = ((i * 193 + time * (8 + i)) % (canvas.width + 220)) - 110;
@@ -1315,10 +1385,11 @@ function mainLoop() {
     const px = p.x * canvas.width;
     const py = p.y * canvas.height;
     const isP2 = gameMode === "multi" && p.x >= 0.5;
+    const player2Color = currentGame?.id === "whack_a_mole" ? "#fb923c" : "#f472b6";
 
     ctx.beginPath();
     ctx.arc(px, py, 24, 0, Math.PI * 2);
-    ctx.strokeStyle = isP2 ? "#f472b6" : "#38bdf8";
+    ctx.strokeStyle = isP2 ? player2Color : "#38bdf8";
     ctx.lineWidth = 3;
     ctx.stroke();
   }

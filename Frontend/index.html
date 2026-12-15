@@ -360,7 +360,7 @@ let W,H,DPR,S={};
 const P={x:0,y:0,in:false},A={x:0,y:0,trail:[]};let ext=null,hoverButton=null,hoverTime=0,hoverActivated=false;
 window.setFloorPoints=pts=>{ext=pts&&pts.length?pts:null}; // lidar / camera hook: [{x,y},...] in CSS px
 
-function resize(){DPR=Math.min(2,devicePixelRatio||1);W=Math.min(innerWidth,innerHeight*1.6);H=W/1.6;const sg=$('stage');sg.style.width=W+'px';sg.style.height=H+'px';sg.style.left=(innerWidth-W)/2+'px';sg.style.top=(innerHeight-H)/2+'px';sg.style.setProperty('--u',H/100+'px');sg.style.setProperty('--w',W/100+'px');cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);relayout()}
+function resize(){DPR=Math.min(2,devicePixelRatio||1);const fullscreen=!!(document.fullscreenElement||parent.document.fullscreenElement);W=fullscreen?innerWidth:Math.min(innerWidth,innerHeight*1.6);H=fullscreen?innerHeight:W/1.6;const sg=$('stage');sg.style.width=W+'px';sg.style.height=H+'px';sg.style.left=(innerWidth-W)/2+'px';sg.style.top=(innerHeight-H)/2+'px';sg.style.setProperty('--u',H/100+'px');sg.style.setProperty('--w',W/100+'px');cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);relayout()}
 function relayout(){['film','menu',''].includes(G.state)?layout(6,H*.2,H*.16):layout(G.rows)}
 function layout(rows,tp,pd){const top=tp??Math.max(H*.14,Math.min(76,H*.2)),pad=Math.min(32,W*.03),bm=pd??pad,bw=W-pad*2,bh=H-top-bm,L=.6+rows;S.vert=false;S.T=S.vert?Math.min(bh/L,bw/COLS):Math.min(bw/L,bh/COLS);const tw=S.vert?COLS*S.T:L*S.T,th=S.vert?L*S.T:COLS*S.T;S.ox=pad+(bw-tw)/2;S.oy=top+(bh-th)/2;S.bw=tw;S.bh=th;S.rows=rows}
 function R(a0,a1,c0,c1){const T=S.T;return S.vert?{x:S.ox+c0*T,y:S.oy+S.bh-a1*T,w:(c1-c0)*T,h:(a1-a0)*T}:{x:S.ox+a0*T,y:S.oy+c0*T,w:(a1-a0)*T,h:(c1-c0)*T}}
@@ -551,7 +551,7 @@ function draw(dt){const s=G.state;ctx.save();if(G.shake>0)ctx.translate(rnd(-1,1
   if(s=='play'&&G.st<1.1){const k=G.st,sz=Math.min(H*.2,W*.2);txt('GO!',W/2,H/2,sz,'#a4ffc0',1-cl((k-.55)/.5),{glow:'#1e8c46',sc:lerp(.5,1.2,eo(k/.5))})}}
  if(G.flash>0){ctx.fillStyle=`rgba(255,${s=='lava'?120:240},60,${G.flash*.45})`;ctx.fillRect(0,0,W,H)}ctx.restore()}
 let prev=performance.now();
-function loop(n){if(Math.abs(Math.min(innerWidth,innerHeight*1.6)-W)>.5)resize();const dt=Math.min(.05,(n-prev)/1000);prev=n;update(dt);draw(dt);hud(dt);requestAnimationFrame(loop)}
+function loop(n){const fullscreen=!!(document.fullscreenElement||parent.document.fullscreenElement);const targetW=fullscreen?innerWidth:Math.min(innerWidth,innerHeight*1.6);const targetH=fullscreen?innerHeight:targetW/1.6;if(Math.abs(targetW-W)>.5||Math.abs(targetH-H)>.5)resize();const dt=Math.min(.05,(n-prev)/1000);prev=n;update(dt);draw(dt);hud(dt);requestAnimationFrame(loop)}
 
 /* ---------- input ---------- */
 function setP(e){const r=cv.getBoundingClientRect();P.x=e.clientX-r.left;P.y=e.clientY-r.top;P.in=true}
@@ -572,7 +572,8 @@ resize();setState('film');if(location.hash=='#skip')setState('menu');requestAnim
 
   <!-- Game modules -->
   <script src="games/road_racing.js"></script>
-  <script src="games/whack_a_mole.js"></script>
+  <script src="games/monster_smash_sound.js"></script>
+  <script src="games/monster_smash_arena.js"></script>
   <script src="games/dragon_dash.js"></script>
   <!-- Lava Bridge loads its standalone game through this module adapter. -->
   <script src="games/lava_bridge.js"></script>
