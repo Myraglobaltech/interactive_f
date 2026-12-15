@@ -985,6 +985,20 @@ canvas {
   text-shadow: 0 1px 0 #7a1830, 0 0 10px rgba(255, 80, 120, 0.65);
 }
 
+#setup-overlay .modal-card {
+  font-family: "Fredoka", sans-serif;
+}
+
+#setup-overlay button,
+#setup-overlay input,
+#setup-overlay select {
+  font-family: "Fredoka", sans-serif;
+}
+
+#setup-overlay #setup-game-title {
+  font-family: "Fredoka", sans-serif;
+}
+
 #setup-game-title {
   font-size: clamp(2rem, 4.6vw, 3.4rem);
   -webkit-text-stroke: clamp(1px, 0.28vw, 3px) #7a1830;
@@ -1072,6 +1086,10 @@ canvas {
   width: 100%;
   user-select: text;
   font-size: 16px;
+}
+
+.input-group select {
+  width: 100%;
 }
 
 .modal-actions {
@@ -1399,6 +1417,18 @@ canvas {
 .leaderboard-category li strong {
   flex: 0 0 auto;
   white-space: nowrap;
+}
+
+.leaderboard-category li.treasure-hunt-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.leaderboard-entry-stats {
+  grid-column: 1 / -1;
+  color: var(--text-muted);
+  font-size: 12px;
 }
 
 .leaderboard-category li.current-run {

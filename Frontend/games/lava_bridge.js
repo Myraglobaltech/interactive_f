@@ -6,6 +6,7 @@ window.FLOOR_GAMES.lava_bridge = {
   icon: "🌋",
   desc: "Memorize the safe slabs and cross the lava bridge",
   selfManaged: true,
+  requiresPlayerSetup: true,
 
   init() {
     const floorContainer = document.getElementById("floor-container");

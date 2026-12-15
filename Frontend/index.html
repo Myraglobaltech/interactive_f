@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" href="assets/images/favicon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&family=Outfit:wght@400;500;600;700&family=Oxanium:wght@400;500;600;700;800&family=Russo+One&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Luckiest+Guy&family=Outfit:wght@400;500;600;700&family=Oxanium:wght@400;500;600;700;800&family=Russo+One&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -121,6 +121,17 @@
             <input type="text" id="p2-name-input" placeholder="Enter Player 2 Name" value="Player 2" maxlength="16" />
           </div>
 
+          <div class="input-group">
+            <label for="game-duration-select">Game Duration:</label>
+            <select id="game-duration-select">
+              <option value="1">1 minute</option>
+              <option value="2">2 minutes</option>
+              <option value="5">5 minutes</option>
+              <option value="15">15 minutes</option>
+              <option value="30">30 minutes</option>
+            </select>
+          </div>
+
           <div class="modal-actions">
             <button id="start-game-btn" class="btn-primary game-btn">▶ Start Game</button>
             <button id="cancel-setup-btn" class="game-btn">Back</button>
@@ -147,6 +158,7 @@
 
           <div id="gameover-actions" class="modal-actions gameover-actions hidden">
             <button id="play-again-btn" class="btn-primary start-btn">↻ Play Again</button>
+            <button id="endless-mode-btn" class="btn-primary start-btn hidden">∞ Endless Mode</button>
             <button id="next-game-btn" class="btn-primary start-btn">▶ Next Game</button>
             <button id="gameover-menu-btn" class="start-btn">All Games</button>
           </div>
@@ -305,7 +317,7 @@ button.dwell-hover{outline:2px solid var(--gold);outline-offset:3px;filter:brigh
   <div class="row"><span>Bridge</span><div><button class="st" data-k="steps" data-d="-1">‹</button><output id="o-steps"></output><button class="st" data-k="steps" data-d="1">›</button></div></div>
   <div class="row"><span>Lives</span><div><button class="st" data-k="lives" data-d="-1">‹</button><output id="o-lives"></output><button class="st" data-k="lives" data-d="1">›</button></div></div>
   <button id="play">PLAY</button>
-  <small style="margin-top:calc(1.5*var(--u))">hover over controls · hover the safe slab · Esc menu · M sound · F fullscreen</small>
+  <small style="margin-top:calc(1.5*var(--u))"></small>
 </div>
 
 <div class="panel" id="intro">
@@ -469,7 +481,7 @@ function drawFilm(dt){const tr=G.st,t=tr+SHIFT,cx=W/2,cy=H/2,warm=cl((t-7.8)/1.5
  if(t>=4.9&&t<9.8)filmBoard(t,cl((t-4.9)/.6)*(1-eio((t-9)/.8)));
  if(t>=8.6){const p=eo((t-8.6)/.55),size=Math.min(H*.17,W*.13);txt('LAVA BRIDGE',cx,cy-H*.05,size,'#ffe296',p,{sp:size*.02,glow:'#ff6414',sc:lerp(1.5,1,p)});
   if(t>=9.2){const lw=W*.34*eo((t-9.2)/.8),y=cy+H*.07;ctx.strokeStyle='#ff8c28';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(cx-lw/2,y);ctx.lineTo(cx+lw/2,y);ctx.stroke()}
-  if(t>=9.6)txt('INTERACTIVE FLOOR GAME',cx,cy+H*.13,Math.max(12,H*.026),'#ffd7b4',eio((t-9.6)/.7)*.85,{f:'Inter',w:500,sp:H*.008});
+  if(t>=9.6)txt('',cx,cy+H*.13,Math.max(12,H*.026),'#ffd7b4',eio((t-9.6)/.7)*.85,{f:'Inter',w:500,sp:H*.008});
   if(t>=10.8)txt('TAP TO START',cx,H*.84,Math.max(11,H*.022),'#fff',(.55+.45*Math.sin(t*4))*.6,{f:'Inter',w:500,sp:H*.007})}
  if(t>=8.6&&t<9.15){ctx.fillStyle=`rgba(255,245,225,${.92*(1-(t-8.6)/.55)})`;ctx.fillRect(0,0,W,H)}
  const bars=H*.08*eio((tr-.2)/1);ctx.fillStyle='#000';ctx.fillRect(0,0,W,bars);ctx.fillRect(0,H-bars,W,bars);
@@ -577,7 +589,7 @@ resize();setState('film');if(location.hash=='#skip')setState('menu');requestAnim
   <script src="games/dragon_dash.js"></script>
   <!-- Lava Bridge loads its standalone game through this module adapter. -->
   <script src="games/lava_bridge.js"></script>
-  <script src="games/ballon_pop.js"></script>
+  <script src="games/lava_island_treasure_hunt.js"></script>
   <script src="games/laser_dodge.js"></script>
   <script src="games/football_kick.js"></script>
   <script src="games/animal_creature.js"></script>
