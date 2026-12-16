@@ -1,4 +1,5 @@
 import importlib
+import hashlib
 import os
 import tempfile
 import unittest
@@ -13,8 +14,26 @@ class LeaderboardTests(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.database_path = os.path.join(self.temp_dir.name, "scores.sqlite3")
-        self.environment = patch.dict(os.environ, {"LEADERBOARD_DB_PATH": self.database_path})
+        salt = bytes.fromhex("00112233445566778899aabbccddeeff")
+        password_hash = hashlib.pbkdf2_hmac(
+            "sha256",
+            b"test-admin",
+            salt,
+            600_000,
+        ).hex()
+        self.admin_password_hash = (
+            f"pbkdf2_sha256$600000${salt.hex()}${password_hash}"
+        )
+        self.environment = patch.dict(
+            os.environ,
+            {
+                "LEADERBOARD_DB_PATH": self.database_path,
+                "ADMIN_PASSWORD_HASH": self.admin_password_hash,
+            },
+        )
         self.environment.start()
+        import config
+        importlib.reload(config)
         self.main = importlib.import_module("main")
         self.main = importlib.reload(self.main)
 
@@ -172,9 +191,61 @@ class LeaderboardTests(unittest.TestCase):
     def test_empty_floor_capture_requires_hardware(self):
         with patch.object(self.main.config, "SIMULATION_MODE", True):
             with TestClient(self.main.app) as client:
-                response = client.post("/api/calibration/background")
+                token = client.post(
+                    "/api/admin/unlock",
+                    json={"password": "test-admin"},
+                ).json()["access_token"]
+                response = client.post(
+                    "/api/calibration/background",
+                    headers={"Authorization": f"Bearer {token}"},
+                )
 
         self.assertEqual(response.status_code, 409)
+
+    def test_admin_unlock_issues_session_token_only_for_correct_password(self):
+        with TestClient(self.main.app) as client:
+            rejected = client.post(
+                "/api/admin/unlock",
+                json={"password": "wrong-password"},
+            )
+            unlocked = client.post(
+                "/api/admin/unlock",
+                json={"password": "test-admin"},
+            )
+            token = unlocked.json()["access_token"]
+            session = client.get(
+                "/api/admin/session",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            invalid_session = client.get(
+                "/api/admin/session",
+                headers={"Authorization": f"Bearer A{token[1:]}"},
+            )
+
+        self.assertEqual(rejected.status_code, 401)
+        self.assertEqual(unlocked.status_code, 200)
+        self.assertEqual(session.json(), {"status": "unlocked"})
+        self.assertEqual(invalid_session.status_code, 401)
+        self.assertNotIn(self.admin_password_hash, unlocked.text)
+
+    def test_admin_unlock_is_unavailable_without_configured_hash(self):
+        with patch.object(self.main.config, "ADMIN_PASSWORD_HASH", ""):
+            with TestClient(self.main.app) as client:
+                response = client.post(
+                    "/api/admin/unlock",
+                    json={"password": "test-admin"},
+                )
+
+        self.assertEqual(response.status_code, 503)
+
+    def test_calibration_mutation_requires_admin_session(self):
+        with TestClient(self.main.app) as client:
+            response = client.post(
+                "/api/calibration",
+                json={"corners": [[0, 0], [1, 0], [1, 1], [0, 1]]},
+            )
+
+        self.assertEqual(response.status_code, 401)
 
     def test_api_allows_github_pages_origin(self):
         with TestClient(self.main.app) as client:

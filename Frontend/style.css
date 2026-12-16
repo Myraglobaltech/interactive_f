@@ -111,6 +111,90 @@ html:fullscreen #floor-container {
   justify-content: flex-end;
 }
 
+.brand-mark {
+  color: var(--brand-orange-hover);
+  font-weight: 800;
+  font-size: clamp(16px, 1.5vw, 21px);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.settings-menu {
+  position: relative;
+}
+
+.settings-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  display: grid;
+  gap: 8px;
+  width: min(280px, calc(100vw - 24px));
+  padding: 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--surface-white);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18);
+}
+
+.settings-lock-status {
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.settings-item {
+  width: 100%;
+  text-align: left;
+  font-weight: 650;
+}
+
+.settings-item.is-locked {
+  color: var(--text-muted);
+}
+
+.settings-item.is-locked::after {
+  content: "  🔒";
+  float: right;
+}
+
+.settings-ratio-label {
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.settings-panel select {
+  width: 100%;
+}
+
+.settings-lock-btn {
+  color: var(--brand-orange-hover);
+  font-weight: 650;
+}
+
+.settings-panel .settings-item,
+.settings-panel .settings-lock-btn {
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease,
+    box-shadow 0.18s ease,
+    transform 0.18s ease;
+}
+
+.settings-panel .settings-item:hover,
+.settings-panel .settings-item:focus-visible,
+.settings-panel .settings-lock-btn:hover,
+.settings-panel .settings-lock-btn:focus-visible {
+  background: var(--brand-orange);
+  border-color: var(--brand-orange);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(194, 65, 12, 0.22);
+  transform: translateY(-1px);
+}
+
 .status-badge {
   font-size: 14px;
   padding: 6px 12px;
@@ -948,7 +1032,7 @@ canvas {
 }
 
 /* Modals (Setup & Game Over) */
-#setup-overlay, #gameover-overlay, #leaderboard-overlay {
+#setup-overlay, #gameover-overlay, #leaderboard-overlay, #admin-unlock-overlay {
   position: absolute;
   inset: 0;
   background: rgba(0, 0, 0, 0.88);
@@ -956,7 +1040,38 @@ canvas {
   justify-content: center;
   align-items: center;
   overflow-y: auto;
+  z-index: 35;
+}
+
+#setup-overlay,
+#gameover-overlay,
+#leaderboard-overlay {
   z-index: 18;
+}
+
+.admin-unlock-card {
+  display: grid;
+  gap: 12px;
+}
+
+.admin-unlock-card h2,
+.admin-unlock-card p {
+  margin: 0;
+}
+
+.admin-unlock-card label {
+  text-align: left;
+  color: var(--text-primary);
+  font-weight: 650;
+}
+
+.admin-unlock-card input {
+  user-select: text;
+}
+
+#admin-unlock-status {
+  min-height: 1.4em;
+  color: var(--brand-orange-hover);
 }
 
 .modal-card {
@@ -1634,8 +1749,17 @@ canvas {
   }
 
   .top-btn,
-  .calibrate-btn {
+  .calibrate-btn,
+  .settings-panel .settings-item,
+  .settings-panel .settings-lock-btn {
     transition: none;
+  }
+
+  .settings-panel .settings-item:hover,
+  .settings-panel .settings-item:focus-visible,
+  .settings-panel .settings-lock-btn:hover,
+  .settings-panel .settings-lock-btn:focus-visible {
+    transform: none;
   }
 
   .leaderboard-category {

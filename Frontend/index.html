@@ -14,15 +14,10 @@
   <!-- Top HUD Bar -->
   <div id="hud-controls">
     <div class="controls-left">
+      <span class="brand-mark">Interactive Floor</span>
+      <button id="games-nav-btn" class="top-btn" type="button">Games</button>
       <button id="menu-btn" class="hidden">⬅ All Games</button>
-      <button id="leaderboard-btn" class="top-btn" type="button">
-        <svg class="control-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M8 21h8m-4-4v4M7 4h10v7a5 5 0 0 1-10 0V4Z"/>
-          <path d="M7 6H4v3a4 4 0 0 0 4 4m9-7h3v3a4 4 0 0 1-4 4"/>
-        </svg>
-        <span>Leaderboard</span>
-      </button>
-      <div class="status-badge" id="lidar-status">LiDAR: Connecting...</div>
+      <div class="status-badge" id="lidar-status">Sensor: Connecting...</div>
     </div>
     <div class="controls-right">
       <button id="sound-btn" class="top-btn" type="button">
@@ -33,25 +28,24 @@
         </svg>
         <span id="sound-label">Sound: ON</span>
       </button>
-      <label for="ratio-select">Ratio:</label>
-      <select id="ratio-select">
-        <option value="16:10" selected>16:10</option>
-        <option value="4:3">4:3</option>
-      </select>
-      <button id="calibrate-btn" class="btn-warn calibrate-btn" type="button">
-        <svg class="control-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="8"/>
-          <circle cx="12" cy="12" r="3"/>
-          <path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>
-        </svg>
-        <span>Calibrate Floor</span>
-      </button>
-      <button id="fullscreen-btn" class="top-btn" type="button">
-        <svg class="control-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3"/>
-        </svg>
-        <span>Fullscreen</span>
-      </button>
+      <div class="settings-menu">
+        <button id="settings-toggle" class="top-btn" type="button" aria-expanded="false" aria-controls="settings-panel">
+          <span aria-hidden="true">⚙️</span>
+          <span>Settings</span>
+        </button>
+        <div id="settings-panel" class="settings-panel hidden">
+          <p id="settings-lock-status" class="settings-lock-status" role="status">Unlock to change settings</p>
+          <button class="settings-item" type="button" data-settings-action="calibration">Calibration</button>
+          <button class="settings-item" type="button" data-settings-action="fullscreen">Fullscreen</button>
+          <button class="settings-item" type="button" data-settings-action="leaderboard">Leaderboard Settings</button>
+          <label class="settings-ratio-label" for="ratio-select">Floor ratio</label>
+          <select id="ratio-select" disabled>
+            <option value="16:10" selected>16:10</option>
+            <option value="4:3">4:3</option>
+          </select>
+          <button id="settings-lock-btn" class="settings-lock-btn hidden" type="button">Lock settings</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -176,6 +170,21 @@
           <p id="leaderboard-status" role="status" aria-live="polite"></p>
           <div id="leaderboard-list" class="leaderboard-categories"></div>
         </section>
+      </div>
+
+      <!-- Admin password prompt -->
+      <div id="admin-unlock-overlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="admin-unlock-title">
+        <form id="admin-unlock-form" class="modal-card admin-unlock-card">
+          <h2 id="admin-unlock-title">Unlock Settings</h2>
+          <p>Enter the admin password to change floor settings.</p>
+          <label for="admin-password-input">Admin password</label>
+          <input id="admin-password-input" type="password" autocomplete="current-password" required maxlength="256" />
+          <p id="admin-unlock-status" role="status" aria-live="polite"></p>
+          <div class="modal-actions">
+            <button class="btn-primary" type="submit">Unlock</button>
+            <button id="cancel-admin-unlock-btn" type="button">Cancel</button>
+          </div>
+        </form>
       </div>
 
       <!-- 4-Corner Calibration Overlay -->

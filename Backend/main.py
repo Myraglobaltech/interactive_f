@@ -2,9 +2,14 @@ import os
 import sqlite3
 import json
 import math
+import base64
+import hashlib
+import hmac
+import secrets
+import time
 from contextlib import closing
 from pathlib import Path
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
@@ -28,6 +33,92 @@ app.add_middleware(
 
 calibrator = FloorCalibrator()
 tracker = LidarTracker(calibrator)
+ADMIN_SESSION_TTL_SECONDS = 12 * 60 * 60
+
+
+def verify_admin_password(password: str) -> bool:
+    encoded = config.ADMIN_PASSWORD_HASH
+    try:
+        algorithm, iterations, salt, expected = encoded.split("$", 3)
+        if algorithm != "pbkdf2_sha256":
+            raise ValueError("Unsupported password hash algorithm")
+        calculated = hashlib.pbkdf2_hmac(
+            "sha256",
+            password.encode("utf-8"),
+            bytes.fromhex(salt),
+            int(iterations),
+        ).hex()
+    except (ValueError, TypeError):
+        return False
+    return hmac.compare_digest(calculated, expected)
+
+
+def create_admin_session_token() -> str:
+    expires_at = int(time.time()) + ADMIN_SESSION_TTL_SECONDS
+    payload = f"{expires_at}.{secrets.token_urlsafe(16)}"
+    signature = hmac.new(
+        config.ADMIN_PASSWORD_HASH.encode("utf-8"),
+        payload.encode("ascii"),
+        hashlib.sha256,
+    ).digest()
+    encoded_payload = base64.urlsafe_b64encode(payload.encode("ascii")).decode("ascii").rstrip("=")
+    encoded_signature = base64.urlsafe_b64encode(signature).decode("ascii").rstrip("=")
+    return f"{encoded_payload}.{encoded_signature}"
+
+
+def require_admin_session(authorization: Optional[str] = Header(default=None)):
+    if not config.ADMIN_PASSWORD_HASH:
+        raise HTTPException(status_code=503, detail="Admin settings are not configured.")
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Admin unlock required.")
+
+    token = authorization.removeprefix("Bearer ")
+    try:
+        encoded_payload, encoded_signature = token.split(".", 1)
+        payload = base64.urlsafe_b64decode(
+            encoded_payload + "=" * (-len(encoded_payload) % 4)
+        ).decode("ascii")
+        expires_at = int(payload.split(".", 1)[0])
+        signature = base64.urlsafe_b64decode(
+            encoded_signature + "=" * (-len(encoded_signature) % 4)
+        )
+    except (ValueError, UnicodeDecodeError):
+        raise HTTPException(status_code=401, detail="Admin unlock required.") from None
+
+    expected_signature = hmac.new(
+        config.ADMIN_PASSWORD_HASH.encode("utf-8"),
+        payload.encode("ascii"),
+        hashlib.sha256,
+    ).digest()
+    if expires_at <= int(time.time()) or not hmac.compare_digest(
+        signature, expected_signature
+    ):
+        raise HTTPException(status_code=401, detail="Admin unlock required.")
+
+
+class AdminUnlockPayload(BaseModel):
+    password: str = Field(min_length=1, max_length=256)
+
+
+@app.post("/api/admin/unlock")
+async def unlock_admin_settings(payload: AdminUnlockPayload):
+    if not config.ADMIN_PASSWORD_HASH:
+        raise HTTPException(
+            status_code=503,
+            detail="Admin settings are not configured on the server.",
+        )
+    if not verify_admin_password(payload.password):
+        raise HTTPException(status_code=401, detail="Incorrect admin password.")
+    return {
+        "access_token": create_admin_session_token(),
+        "token_type": "bearer",
+        "expires_in": ADMIN_SESSION_TTL_SECONDS,
+    }
+
+
+@app.get("/api/admin/session")
+async def check_admin_session(_: None = Depends(require_admin_session)):
+    return {"status": "unlocked"}
 
 
 def initialize_leaderboard_db():
@@ -253,13 +344,18 @@ async def get_calibration():
 
 
 @app.post("/api/calibration")
-async def save_calibration(payload: CalibrationPayload):
+async def save_calibration(
+    payload: CalibrationPayload,
+    _: None = Depends(require_admin_session),
+):
     calibrator.set_corners(payload.corners)
     return {"status": "calibrated", "corners": calibrator.src_corners.tolist()}
 
 
 @app.post("/api/calibration/background")
-async def capture_calibration_background():
+async def capture_calibration_background(
+    _: None = Depends(require_admin_session),
+):
     if config.SIMULATION_MODE or not LIDAR_AVAILABLE or tracker.lidar is None:
         raise HTTPException(
             status_code=409,

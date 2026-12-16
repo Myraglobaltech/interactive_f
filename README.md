@@ -37,10 +37,38 @@ enable simulation for development, set `SIMULATION_MODE=true`. To use a real
 LiDAR, leave simulation disabled and configure `LIDAR_PORT` (for example,
 `COM3` on Windows).
 
-With a physical LiDAR connected, choose **Calibrate Floor** in the game UI.
-Optionally capture an empty-floor baseline first to filter static walls and
-furniture, then step on each marked corner and capture it. The corner mapping
-and empty-floor baseline are stored together in `Backend/calibration.json`.
+## Admin settings
+
+The Settings menu and its Calibration, Fullscreen, and Leaderboard Settings
+items are visible to everyone. Enter the admin password to enable them for the
+current browser tab; closing the tab clears the session. Calibration writes are
+also protected by a backend-issued expiring token.
+
+Generate a PBKDF2-SHA256 password hash from `Backend`:
+
+```powershell
+python hash_admin_password.py
+```
+
+Copy the printed `ADMIN_PASSWORD_HASH=...` line into `Backend/.env` for local
+development, or set `ADMIN_PASSWORD_HASH` in the deployment environment. Do
+not put the plain password or the hash in frontend files or commit `.env`.
+For local development, start the backend with:
+
+```powershell
+uvicorn main:app --host 0.0.0.0 --port 8000
+```
+
+The backend automatically loads `Backend/.env` at startup. The hash value uses
+600,000 PBKDF2-SHA256 iterations and a random salt. Admin unlock is unavailable
+until `ADMIN_PASSWORD_HASH` is configured. Restart the backend after changing
+`.env`.
+
+With a physical LiDAR connected and settings unlocked, choose **Calibration**
+from the Settings menu. Optionally capture an empty-floor baseline first to
+filter static walls and furniture, then step on each marked corner and capture
+it. The corner mapping and empty-floor baseline are stored together in
+`Backend/calibration.json`.
 
 ## Deploy
 

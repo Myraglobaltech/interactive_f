@@ -2,11 +2,24 @@ const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 const floorContainer = document.getElementById("floor-container");
 const ratioSelect = document.getElementById("ratio-select");
-const fullscreenBtn = document.getElementById("fullscreen-btn");
 const menuBtn = document.getElementById("menu-btn");
+const gamesNavBtn = document.getElementById("games-nav-btn");
 const soundBtn = document.getElementById("sound-btn");
 const soundLabel = document.getElementById("sound-label");
 const lidarStatus = document.getElementById("lidar-status");
+const settingsToggle = document.getElementById("settings-toggle");
+const settingsPanel = document.getElementById("settings-panel");
+const settingsLockStatus = document.getElementById("settings-lock-status");
+const settingsLockBtn = document.getElementById("settings-lock-btn");
+const settingsItems = [...document.querySelectorAll("[data-settings-action]")];
+const adminUnlockOverlay = document.getElementById("admin-unlock-overlay");
+const adminUnlockForm = document.getElementById("admin-unlock-form");
+const adminPasswordInput = document.getElementById("admin-password-input");
+const adminUnlockStatus = document.getElementById("admin-unlock-status");
+const cancelAdminUnlockBtn = document.getElementById("cancel-admin-unlock-btn");
+const ADMIN_SESSION_STORAGE_KEY = "floor-admin-session";
+let adminAccessToken = sessionStorage.getItem(ADMIN_SESSION_STORAGE_KEY) || "";
+let pendingSettingsAction = null;
 
 // Overlays
 const launcherOverlay = document.getElementById("launcher-overlay");
@@ -44,7 +57,7 @@ const finalScoresSummary = document.getElementById("final-scores-summary");
 const leaderboardList = document.getElementById("leaderboard-list");
 const leaderboardTitle = document.getElementById("leaderboard-title");
 const leaderboardStatus = document.getElementById("leaderboard-status");
-const leaderboardBtn = document.getElementById("leaderboard-btn");
+const leaderboardSettingsItem = document.querySelector('[data-settings-action="leaderboard"]');
 const closeLeaderboardBtn = document.getElementById("close-leaderboard-btn");
 const gameoverActions = document.getElementById("gameover-actions");
 const confettiLayer = document.getElementById("celebration-confetti");
@@ -62,7 +75,6 @@ const nextGameBtn = document.getElementById("next-game-btn");
 const gameoverMenuBtn = document.getElementById("gameover-menu-btn");
 
 // Calibration Elements
-const calibrateBtn = document.getElementById("calibrate-btn");
 const calibOverlay = document.getElementById("calibration-overlay");
 const calibInstruction = document.getElementById("calib-instruction");
 const rawCoordsDisplay = document.getElementById("raw-coords");
@@ -133,6 +145,143 @@ soundBtn.addEventListener("click", () => {
   soundBtn.classList.toggle("is-muted", isMuted);
   soundLabel.textContent = isMuted ? "Sound: OFF" : "Sound: ON";
 });
+
+function setSettingsUnlocked(unlocked) {
+  settingsLockStatus.textContent = unlocked
+    ? "Settings unlocked for this browser tab"
+    : "Unlock to change settings";
+  settingsItems.forEach(item => {
+    item.classList.toggle("is-locked", !unlocked);
+    item.setAttribute(
+      "aria-label",
+      unlocked
+        ? item.textContent.trim()
+        : `${item.textContent.trim()} (admin password required)`
+    );
+  });
+  ratioSelect.disabled = !unlocked;
+  settingsLockBtn.classList.toggle("hidden", !unlocked);
+}
+
+function openAdminUnlock(message = "") {
+  adminUnlockStatus.textContent = message;
+  adminPasswordInput.value = "";
+  adminUnlockOverlay.classList.remove("hidden");
+  adminPasswordInput.focus();
+}
+
+function clearAdminSession() {
+  adminAccessToken = "";
+  sessionStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
+  setSettingsUnlocked(false);
+}
+
+function runSettingsAction(action) {
+  settingsPanel.classList.add("hidden");
+  settingsToggle.setAttribute("aria-expanded", "false");
+  if (action === "calibration") startFloorCalibration();
+  if (action === "fullscreen") toggleFullscreen();
+  if (action === "leaderboard") openLeaderboard();
+}
+
+async function requestSettingsAccess(action) {
+  if (!adminAccessToken) {
+    pendingSettingsAction = action;
+    openAdminUnlock();
+    return;
+  }
+
+  try {
+    const response = await fetch(backendUrl("/api/admin/session"), {
+      headers: { Authorization: `Bearer ${adminAccessToken}` }
+    });
+    if (response.ok) {
+      runSettingsAction(action);
+      return;
+    }
+    if (response.status === 503) {
+      clearAdminSession();
+      settingsLockStatus.textContent = "Admin password is not configured on the backend.";
+      return;
+    }
+    if (response.status === 401) {
+      clearAdminSession();
+      pendingSettingsAction = action;
+      openAdminUnlock("Your settings session expired. Enter the password again.");
+      return;
+    }
+    throw new Error(`Could not verify settings access (${response.status}).`);
+  } catch (error) {
+    console.error("Could not verify the admin settings session:", error);
+    settingsLockStatus.textContent =
+      error.message || "Could not reach the backend to verify settings access.";
+  }
+}
+
+settingsToggle.addEventListener("click", () => {
+  const isOpening = settingsPanel.classList.contains("hidden");
+  settingsPanel.classList.toggle("hidden", !isOpening);
+  settingsToggle.setAttribute("aria-expanded", String(isOpening));
+});
+
+settingsItems.forEach(item => {
+  item.addEventListener("click", () => {
+    requestSettingsAccess(item.dataset.settingsAction);
+  });
+});
+
+settingsLockBtn.addEventListener("click", clearAdminSession);
+gamesNavBtn.addEventListener("click", showLauncher);
+
+adminUnlockForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  adminUnlockStatus.textContent = "Checking password...";
+  try {
+    const response = await fetch(backendUrl("/api/admin/unlock"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: adminPasswordInput.value })
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.detail || `Settings unlock failed (${response.status})`);
+    }
+    adminAccessToken = data.access_token;
+    sessionStorage.setItem(ADMIN_SESSION_STORAGE_KEY, adminAccessToken);
+    setSettingsUnlocked(true);
+    adminUnlockOverlay.classList.add("hidden");
+    adminPasswordInput.value = "";
+    const action = pendingSettingsAction;
+    pendingSettingsAction = null;
+    if (action) runSettingsAction(action);
+    else settingsToggle.focus();
+  } catch (error) {
+    console.error("Could not unlock admin settings:", error);
+    adminUnlockStatus.textContent = error.message || "Could not unlock settings. Try again.";
+  }
+});
+
+function closeAdminUnlock() {
+  adminUnlockOverlay.classList.add("hidden");
+  pendingSettingsAction = null;
+  settingsToggle.focus();
+}
+
+cancelAdminUnlockBtn.addEventListener("click", closeAdminUnlock);
+adminUnlockOverlay.addEventListener("click", event => {
+  if (event.target === adminUnlockOverlay) closeAdminUnlock();
+});
+adminUnlockOverlay.addEventListener("keydown", event => {
+  if (event.key === "Escape") closeAdminUnlock();
+});
+document.addEventListener("click", event => {
+  if (!event.target.closest(".settings-menu")) {
+    settingsPanel.classList.add("hidden");
+    settingsToggle.setAttribute("aria-expanded", "false");
+  }
+});
+
+setSettingsUnlocked(Boolean(adminAccessToken));
 
 // 1. Build the game launcher cards
 const gameList = Object.values(window.FLOOR_GAMES || {});
@@ -672,7 +821,7 @@ async function openLeaderboard() {
 
 function closeLeaderboard() {
   leaderboardOverlay.classList.add("hidden");
-  leaderboardBtn.focus();
+  leaderboardSettingsItem.focus();
 }
 
 function renderLeaderboard(leaderboardsByGame, currentGameTitle = null, currentRun = null) {
@@ -771,7 +920,6 @@ playAgainBtn.addEventListener("click", () => startActualGame(selectedGameId));
 endlessModeBtn?.addEventListener("click", startEndlessMode);
 nextGameBtn.addEventListener("click", startNextGame);
 gameoverMenuBtn.addEventListener("click", showLauncher);
-leaderboardBtn.addEventListener("click", openLeaderboard);
 closeLeaderboardBtn.addEventListener("click", closeLeaderboard);
 leaderboardOverlay.addEventListener("keydown", event => {
   if (event.key === "Escape") {
@@ -909,6 +1057,13 @@ if (urlParams.get("ratio") === "4:3") ratioSelect.value = "4:3";
 setAspectRatio(ratioSelect.value);
 ratioSelect.addEventListener("change", (e) => setAspectRatio(e.target.value));
 
+function toggleFullscreen() {
+  const operation = document.fullscreenElement
+    ? document.exitFullscreen()
+    : document.documentElement.requestFullscreen?.();
+  operation?.catch(error => console.error("Could not toggle fullscreen mode:", error));
+}
+
 document.addEventListener("fullscreenchange", () => {
   if (document.fullscreenElement) {
     requestAnimationFrame(resizeCanvasToFullscreenStage);
@@ -917,13 +1072,6 @@ document.addEventListener("fullscreenchange", () => {
   }
 });
 window.addEventListener("resize", resizeCanvasToFullscreenStage);
-
-fullscreenBtn.addEventListener("click", () => {
-  const operation = document.fullscreenElement
-    ? document.exitFullscreen()
-    : document.documentElement.requestFullscreen?.();
-  operation?.catch(error => console.error("Could not toggle fullscreen mode:", error));
-});
 
 // 6. LiDAR WebSocket Connection
 function connectLidarBridge() {
@@ -939,13 +1087,13 @@ function connectLidarBridge() {
         lidarPoints = [];
         lidarBlobs = [];
         lidarRawBlobs = [];
-        lidarStatus.textContent = "LiDAR: Offline (Mouse/Touch Mode)";
+        lidarStatus.textContent = "Sensor: Offline (Mouse/Touch Mode)";
         lidarStatus.classList.remove("connected");
         return;
       }
 
       lidarConnected = true;
-      lidarStatus.textContent = "LiDAR: Connected";
+      lidarStatus.textContent = "Sensor: Connected";
       lidarStatus.classList.add("connected");
       lidarPoints = data.points || [];
       lidarBlobs = data.blobs || [];
@@ -975,13 +1123,13 @@ function connectLidarBridge() {
     lidarPoints = [];
     lidarBlobs = [];
     lidarRawBlobs = [];
-    lidarStatus.textContent = "LiDAR: Offline (Mouse/Touch Mode)";
+    lidarStatus.textContent = "Sensor: Offline (Mouse/Touch Mode)";
     lidarStatus.classList.remove("connected");
     setTimeout(connectLidarBridge, 3000);
   };
   ws.onerror = () => ws.close();
 }
-lidarStatus.textContent = "LiDAR: Offline (Mouse/Touch Mode)";
+lidarStatus.textContent = "Sensor: Offline (Mouse/Touch Mode)";
 lidarStatus.classList.remove("connected");
 if (backendBaseUrl || !window.location.hostname.endsWith(".github.io")) {
   connectLidarBridge();
@@ -1011,13 +1159,12 @@ function startFloorCalibration() {
   updateCalibrationUI();
 }
 
-calibrateBtn.addEventListener("click", startFloorCalibration);
-
 captureBackgroundBtn.addEventListener("click", async () => {
   backgroundStatus.textContent = "Starting empty-floor capture...";
   try {
     const response = await fetch(backendUrl("/api/calibration/background"), {
-      method: "POST"
+      method: "POST",
+      headers: { Authorization: `Bearer ${adminAccessToken}` }
     });
     const data = await response.json();
     if (!response.ok) {
@@ -1068,7 +1215,10 @@ captureCornerBtn.addEventListener("click", async () => {
     try {
       const res = await fetch(backendUrl("/api/calibration"), {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${adminAccessToken}`
+        },
         body: JSON.stringify({ corners: capturedCorners })
       });
       if (!res.ok) throw new Error("Calibration request failed");
