@@ -67,7 +67,13 @@ const achievementDescription = document.getElementById("achievement-description"
 const backendBaseUrl = String(window.FLOOR_BACKEND_URL || "").trim().replace(/\/+$/, "");
 
 function backendUrl(path) {
-  return new URL(path, backendBaseUrl || window.location.origin);
+  if (window.location.protocol === "file:" || window.location.protocol === "data:") {
+    return new URL(path, "http://127.0.0.1:8000/");
+  }
+  if (backendBaseUrl) {
+    return new URL(path, `${backendBaseUrl}/`).toString();
+  }
+  return new URL(path, `${window.location.origin}/`).toString();
 }
 const playAgainBtn = document.getElementById("play-again-btn");
 const endlessModeBtn = document.getElementById("endless-mode-btn");
@@ -142,6 +148,7 @@ let backgroundStatusMessageExpiry = 0;
 // Sound Mute / Unmute Button
 soundBtn.addEventListener("click", () => {
   const isMuted = window.SFX.toggleMute();
+  window.FIND_ME_SFX?.setMuted(isMuted, true);
   soundBtn.classList.toggle("is-muted", isMuted);
   soundLabel.textContent = isMuted ? "Sound: OFF" : "Sound: ON";
 });
@@ -302,13 +309,14 @@ const gameArtwork = {
   road_racing: "cards/road-racing.jpg",
   whack_a_mole: "cards/monster-smash-arena.svg",
   dragon_dash: "cards/dragon-dash.jpg",
-  lava_bridge: "cards/lava-bridge.png",
   balloon_pop: "cards/lava-island-treasure-hunt.svg",
   laser_dodge: "cards/laser-dodge.jpg",
   football_kick: "cards/football-kick.jpg",
   star_collector: "cards/animal-creature.jpg",
   tomato_cutter: "cards/tomato-cutter.jpg",
-  ocean_rescue: "cards/ocean-rescue.svg"
+  ocean_rescue: "cards/ocean-rescue.svg",
+  find_me: "cards/find-me.svg",
+  lily_tic_tac_toe: "cards/lily-pond-tic-tac-toe.svg"
 };
 
 gameList.forEach((game, index) => {
@@ -362,6 +370,10 @@ gameList.forEach((game, index) => {
 function openPlayerSetup(gameId) {
   selectedGameId = gameId;
   const game = window.FLOOR_GAMES[gameId];
+  if (game.ownsSetupFlow) {
+    startActualGame(gameId);
+    return;
+  }
   const singlePlayerOnly = game.singlePlayerOnly === true;
   modeMultiBtn.disabled = singlePlayerOnly;
   modeMultiBtn.classList.toggle("hidden", singlePlayerOnly);
@@ -453,14 +465,16 @@ function startActualGame(gameId) {
   if (currentGame.init) currentGame.init();
 
   clearInterval(timerInterval);
-  timerInterval = setInterval(() => {
-    if (!isGameActive || isCalibrating) return;
-    timeLeft--;
-    hudTimer.textContent = timeLeft;
-    if (timeLeft <= 0) {
-      endGame();
-    }
-  }, 1000);
+  timerInterval = currentGame.ownsTimer
+    ? null
+    : setInterval(() => {
+        if (!isGameActive || isCalibrating) return;
+        timeLeft--;
+        hudTimer.textContent = timeLeft;
+        if (timeLeft <= 0) {
+          endGame();
+        }
+      }, 1000);
 }
 
 function triggerLevelUp(newLevel) {
@@ -747,7 +761,11 @@ async function playGameOverSequence(sequenceToken, finishedGame, bestScore, fini
   }
   if (sequenceToken !== gameOverSequenceToken) return false;
 
-  window.SFX.celebration();
+  if (typeof finishedGame.audio?.playGameOver === "function") {
+    finishedGame.audio.playGameOver();
+  } else {
+    window.SFX.celebration();
+  }
   if (!reducedMotion) await wait(650);
   if (sequenceToken !== gameOverSequenceToken) return false;
 
@@ -1350,7 +1368,6 @@ function drawInteractiveGameBackground(gameId) {
     road_racing: ["#193b22", "#2f7040", "rgba(255, 190, 90, 0.26)", "#ffd08a"],
     whack_a_mole: ["#080b20", "#151033", "rgba(168, 85, 247, 0.3)", "#a5f3fc"],
     dragon_dash: ["#04101c", "#0b0a2e", "rgba(255, 145, 0, 0.3)", "#ffab40"],
-    lava_bridge: ["#10090d", "#260a0b", "rgba(255, 87, 34, 0.3)", "#ffb347"],
     balloon_pop: ["#092c45", "#20a78a", "rgba(249, 115, 22, 0.3)", "#fde68a"],
     laser_dodge: ["#160d24", "#32152b", "rgba(248, 113, 113, 0.3)", "#fca5a5"],
     football_kick: ["#12412f", "#176444", "rgba(74, 222, 128, 0.3)", "#bbf7d0"],
@@ -1565,13 +1582,13 @@ function mainLoop() {
       currentGame.id !== "dragon_dash" &&
       currentGame.id !== "road_racing" &&
       currentGame.id !== "ocean_rescue" &&
-      currentGame.id !== "lava_bridge" &&
-      currentGame.id !== "balloon_pop"
+      currentGame.id !== "balloon_pop" &&
+      currentGame.id !== "find_me"
     ) {
       drawInteractiveGameBackground(currentGame.id);
     }
 
-    if (gameMode === "multi" && currentGame.id !== "road_racing") {
+    if (gameMode === "multi" && currentGame.id !== "road_racing" && currentGame.id !== "find_me") {
       ctx.save();
       ctx.setLineDash([16, 12]);
       ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
@@ -1591,7 +1608,12 @@ function mainLoop() {
       handleScore,
       level,
       endGame,
-      { lidarBlobs, pointerPoints }
+      {
+        lidarBlobs,
+        pointerPoints,
+        timeLeft,
+        totalTime: Number(gameDurationSelect?.value || 1) * 60
+      }
     );
   } else if (!currentGame && !isCalibrating && setupOverlay.classList.contains("hidden")) {
     checkLauncherFootSelection(lidarBlobs);
@@ -1614,3 +1636,15 @@ function mainLoop() {
 }
 
 mainLoop();
+
+document.addEventListener("keydown", event => {
+  if (event.key.toLowerCase() === "m") {
+    const isMuted = window.SFX.toggleMute();
+    window.FIND_ME_SFX?.setMuted(isMuted, true);
+    soundBtn.classList.toggle("is-muted", isMuted);
+    soundLabel.textContent = isMuted ? "Sound: OFF" : "Sound: ON";
+  }
+  if (event.key.toLowerCase() === "f") {
+    toggleFullscreen();
+  }
+});

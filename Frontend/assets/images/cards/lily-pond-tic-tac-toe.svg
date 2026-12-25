@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-labelledby="title description">
+  <title id="title">Lily Pond Tic Tac Toe</title>
+  <desc id="description">Pink and golden flowers on lily pads in a moonlit pond.</desc>
+  <defs>
+    <linearGradient id="water" x2="0" y2="1">
+      <stop stop-color="#153f52"/>
+      <stop offset="1" stop-color="#071f34"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#9de4c8" stop-opacity=".42"/>
+      <stop offset="1" stop-color="#9de4c8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#water)"/>
+  <circle cx="320" cy="181" r="205" fill="url(#glow)"/>
+  <g fill="none" stroke="#90d5bb" stroke-opacity=".27" stroke-width="3">
+    <ellipse cx="320" cy="180" rx="257" ry="104"/>
+    <ellipse cx="320" cy="180" rx="207" ry="75"/>
+  </g>
+  <g fill="#4a9c7d" stroke="#a8e3b1" stroke-width="3">
+    <path d="M167 177a60 43 0 1 0 49-42l-16 40 4-42a60 43 0 0 0-37 44Z"/>
+    <path d="M320 260a60 43 0 1 0 49-42l-16 40 4-42a60 43 0 0 0-37 44Z"/>
+    <path d="M473 177a60 43 0 1 0 49-42l-16 40 4-42a60 43 0 0 0-37 44Z"/>
+  </g>
+  <g fill="#ff9ab6" stroke="#ffe0a2" stroke-width="2">
+    <path d="M174 122c-19-27-4-42 9-17 3-29 22-25 16 2 22-17 35-1 10 12 27 8 19 27-6 15-3 28-23 27-17 0-21 22-37 10-10-9-28 1-28-18-2-3-24-15-12-29 10-12Z"/>
+    <path d="M327 205c-19-27-4-42 9-17 3-29 22-25 16 2 22-17 35-1 10 12 27 8 19 27-6 15-3 28-23 27-17 0-21 22-37 10-10-9-28 1-28-18-2-3-24-15 10-12Z"/>
+  </g>
+  <g fill="#ffd46a" stroke="#fff1b8" stroke-width="2">
+    <path d="M480 122c-19-27-4-42 9-17 3-29 22-25 16 2 22-17 35-1 10 12 27 8 19 27-6 15-3 28-23 27-17 0-21 22-37 10-10-9-28 1-28-18-2-3-24-15-12-29 10-12Z"/>
+  </g>
+  <g fill="#fff3d4" font-family="sans-serif" font-weight="700" text-anchor="middle">
+    <text x="179" y="185" font-size="29">X</text>
+    <text x="333" y="268" font-size="29">O</text>
+    <text x="486" y="185" font-size="29">X</text>
+    <text x="320" y="54" font-size="28" letter-spacing="3">LILY POND</text>
+    <text x="320" y="326" font-size="20" letter-spacing="2">TIC TAC TOE</text>
+  </g>
+</svg>

@@ -13,13 +13,20 @@ animated lettering, particles, generated background music, and sound effects.
 Mouse, touch, and supported floor-tracking inputs work with the existing solo
 and two-player modes.
 
-## Lava Bridge
+## Find Me!
 
-The standalone Lava Bridge document is embedded in `Frontend/index.html` and
-loaded into an iframe by `Frontend/games/lava_bridge.js`. The adapter forwards
-normalized LiDAR positions to the game's `setFloorPoints` hook. Menu controls and
-gameplay use hover/dwell rather than click actions; the local best-score storage
-remains intact.
+Find Me! adds the supplied 16:10 canvas game to the frontend launcher. Its
+standalone renderer, icon artwork, animations, sound, solo/two-player menu, and
+60-second game loop stay in `Frontend/games/find_me.html`; the
+`Frontend/games/find_me.js` adapter forwards floor-tracking input to that game
+and lets its own setup and timer remain in control.
+
+## Lily Pond Tic Tac Toe
+
+Lily Pond Tic Tac Toe is registered through `Frontend/games/lily_tic_tac_toe.js`.
+Its Three.js scene, game rules, and input handling live in
+`Frontend/games/lily_tic_tac_toe/`; the vendored Three.js module is mapped from
+`Frontend/index.html` so the game runs without a package install or build step.
 
 ## Run locally
 
